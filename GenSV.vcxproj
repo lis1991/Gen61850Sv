@@ -372,11 +372,13 @@
     <ClCompile Include="TcpServer.cpp" />
     <ClCompile Include="TLV.cpp" />
     <ClCompile Include="capture.cpp" />
+    <ClCompile Include="channel.cpp" />
     <ClCompile Include="genParams.cpp" />
     <ClCompile Include="generator.cpp" />
     <ClCompile Include="helpers.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="mainwindow.cpp" />
+    <ClCompile Include="sidetabs.cpp" />
     <ClCompile Include="settings.cpp" />
     <ClCompile Include="VirtualKeyboard.cpp" />
   </ItemGroup>
@@ -395,14 +397,17 @@
     <ClInclude Include="TLV.h" />
     <QtMoc Include="VirtualKeyboard.h" />
     <QtMoc Include="capture.h" />
+    <QtMoc Include="channel.h" />
     <ClInclude Include="genParams.h" />
     <QtMoc Include="generator.h" />
     <ClInclude Include="helpers.h" />
     <QtMoc Include="mainwindow.h" />
+    <QtMoc Include="sidetabs.h" />
     <ClInclude Include="settings.h" />
   </ItemGroup>
   <ItemGroup>
     <QtRcc Include="GenSv.qrc" />
+    <QtUic Include="channel.ui" />
     <QtUic Include="editwnd.ui" />
     <None Include="GenSV_en.ts" />
     <None Include="GenSV_ru.ts" />

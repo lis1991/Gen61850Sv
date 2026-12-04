@@ -24,6 +24,7 @@ linux: INCLUDEPATH += qwt/src
 
 SOURCES += \
     capture.cpp \
+    channel.cpp \
     editwnd.cpp \
     EthernetHeader.cpp \
     generator.cpp \
@@ -31,6 +32,7 @@ SOURCES += \
     helpers.cpp \
     main.cpp \
     mainwindow.cpp \
+    sidetabs.cpp \
     PlotCurve.cpp \
     scpi.cpp \
     settings.cpp \
@@ -45,12 +47,14 @@ SOURCES += \
 
 HEADERS  += \
     capture.h \
+    channel.h \
     editwnd.h \
     EthernetHeader.h \
     generator.h \
     genParams.h \
     helpers.h \
     mainwindow.h \
+    sidetabs.h \
     PlotCurve.h \
     scpi.h \
     settings.h \
@@ -66,6 +70,7 @@ HEADERS  += \
 
 
 FORMS    += mainwindow.ui \
+    channel.ui \
     editwnd.ui \
     VirtualKeyboard.ui \
     ShapeDisplay.ui \

@@ -61,5 +61,6 @@ private:
     QVector< CPlotData > curveData;
     QVector< QwtPlotItem * > curves;
     
-    virtual void paintEvent(QPaintEvent *event);
 };
+// paintEvent с replot() удален: вызывал перерисовку из обработчика перерисовки (цикл репаинтов).
+// Перерисовкой управляет setAutoReplot(true) и update() в setData.

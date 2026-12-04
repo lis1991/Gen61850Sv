@@ -77,6 +77,9 @@
     <ClCompile Include="capture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="channel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="genParams.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -90,6 +93,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="mainwindow.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="sidetabs.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="settings.cpp">
@@ -139,6 +145,9 @@
     <QtMoc Include="capture.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="channel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <ClInclude Include="genParams.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -149,6 +158,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <QtMoc Include="mainwindow.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="sidetabs.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="settings.h">
@@ -206,6 +218,9 @@
     <QtMoc Include="editwnd.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtUic Include="channel.ui">
+      <Filter>Form Files</Filter>
+    </QtUic>
     <QtUic Include="editwnd.ui">
       <Filter>Form Files</Filter>
     </QtUic>

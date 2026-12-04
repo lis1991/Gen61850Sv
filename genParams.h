@@ -12,7 +12,7 @@ public:
     ~SGenParams();
     SGenParams(const SGenParams& src);
     SGenParams& operator=(const SGenParams& src);
-    SGenParams(const CSettings& settings);
+    SGenParams(const SChannelConfig& cfg);
     void setDstMac(const QString& mac);
     void setSrcMac(const QString& mac);
     void setSvId(const QString& id);
@@ -47,10 +47,14 @@ public:
     unsigned char srcMac[6];
     vector<unsigned char> svId;
 
-private:
-    QMutex *mutex;
+    // Мьютекс-ЗНАЧЕНИЕ (не указатель): раньше на каждую копию выделялся QMutex через new,
+    // а при частоте 4000+ пакетов/с копия SGenParams создавалась на каждый пакет.
+    // Защищает поля при копировании, пока GUI/SCPI-поток их меняет.
+    mutable QMutex mutex;
+    QMutex& mutexRef() { return mutex; }
 
-    void init(const SGenParams& src);
+private:
+    void copyFields(const SGenParams& src); // копирование полей без блокировок
 
 public:
     unsigned int getFramesPerPeriod() const;

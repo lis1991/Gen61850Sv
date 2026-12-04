@@ -6,16 +6,21 @@
 
 const int MAX_DATA = 256;
 
-CCapture::CCapture(QObject* parent, bool* stop) {
+CCapture::CCapture(QObject* parent, std::atomic<bool>* stop) {
     stopThread = stop;
     QObject::connect(this, SIGNAL(setCaptureIsRunning(bool)), parent, SLOT(setCaptureIsRunning(bool)));
-    QObject::connect(this, SIGNAL(displayData(vector<SVDecoded>*, bool*)), parent, SLOT(displayData(vector<SVDecoded>*, bool*)));
+    // Аргументы сигнала уходят в очередь между потоками: типы обязаны быть зарегистрированы.
+    // В старом коде регистрация отсутствовала - соединение могло молча не сработать.
+    qRegisterMetaType<vector<SVDecoded>*>("vector<SVDecoded>*");
+    // BlockingQueuedConnection: emit блокирует поток захвата, пока GUI-поток не отрисует данные
+    QObject::connect(this, SIGNAL(displayData(vector<SVDecoded>*)), parent, SLOT(displayData(vector<SVDecoded>*)),
+                     Qt::BlockingQueuedConnection);
 }
 
 CCapture::~CCapture(void) {
 }
 
-// Some code commented out as it is not part of LE specification, 
+// Some code commented out as it is not part of LE specification,
 // but it could be useful in future
 void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
     // Exclude ethernet header
@@ -48,6 +53,27 @@ void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
     unsigned char noASDU_count = tmp[0];
 
     sequenceASDU.getData(sequenceASDU_data);
+
+    // Оптимизация: резервируем ёмкость один раз вместо реаллокаций на каждом push_back
+    const size_t n = noASDU_count;
+    res.counter.reserve(n);
+    res.svID.reserve(n);
+    res.Ua.reserve(n);
+    res.Ub.reserve(n);
+    res.Uc.reserve(n);
+    res.Un.reserve(n);
+    res.QUa.reserve(n);
+    res.QUb.reserve(n);
+    res.QUc.reserve(n);
+    res.QUn.reserve(n);
+    res.Ia.reserve(n);
+    res.Ib.reserve(n);
+    res.Ic.reserve(n);
+    res.In.reserve(n);
+    res.QIa.reserve(n);
+    res.QIb.reserve(n);
+    res.QIc.reserve(n);
+    res.QIn.reserve(n);
 
     for (unsigned char i = 0; i < noASDU_count; i++) {
         TLV ASDU(sequenceASDU_data);
@@ -305,42 +331,8 @@ void CCapture::decode(const vector<unsigned char>& raw_data, SVDecoded& res) {
         rmemcpy((unsigned char*)&Un, asdu_data.data() + 56, 4);
         rmemcpy((unsigned char*)&QUn, asdu_data.data() + 60, 4);
 
-        /* upper variant seems to be slight more efficient
-        for ( int x = 0; x < 4; x++ )
-        {
-            Ia  |= asdu_data[  4 - x - 1 ] << ( x * 8 );
-            QIa |= asdu_data[  8 - x - 1 ] << ( x * 8 );
-
-            Ib  |= asdu_data[ 12 - x - 1 ] << ( x * 8 );
-            QIb |= asdu_data[ 16 - x - 1 ] << ( x * 8 );
-
-            Ic  |= asdu_data[ 20 - x - 1 ] << ( x * 8 );
-            QIc |= asdu_data[ 24 - x - 1 ] << ( x * 8 );
-
-            In  |= asdu_data[ 28 - x - 1 ] << ( x * 8 );
-            QIn |= asdu_data[ 32 - x - 1 ] << ( x * 8 );
-
-
-            Ua  |= asdu_data[ 36 - x - 1 ] << ( x * 8 );
-            QUa |= asdu_data[ 40 - x - 1 ] << ( x * 8 );
-
-            Ub  |= asdu_data[ 44 - x - 1 ] << ( x * 8 );
-            QUb |= asdu_data[ 48 - x - 1 ] << ( x * 8 );
-
-            Uc  |= asdu_data[ 52 - x - 1 ] << ( x * 8 );
-            QUc |= asdu_data[ 56 - x - 1 ] << ( x * 8 );
-
-            Un  |= asdu_data[ 60 - x - 1 ] << ( x * 8 );
-            QUn |= asdu_data[ 64 - x - 1 ] << ( x * 8 );
-        }
-        */
-
         smpCnt.getData( tmp );
         int counter = 0;
-        /*
-        for ( int x = 0; x < tmp.count(); x++ )
-            counter |= tmp[ tmp.count() - x - 1 ] << ( x * 8 );
-        */
         rmemcpy((unsigned char*)&counter, tmp.data(), tmp.size());
 
         res.counter.push_back(counter);
@@ -440,13 +432,10 @@ void CCapture::run() {
         return;
     }
 
-    // --- ДАЛЕЕ ИДЕТ ВАШ ОРИГИНАЛЬНЫЙ КОД (компиляция фильтра и т.д.) ---
-
     // compile and set filters
     struct bpf_program filter;
-    char* filter_app = new char[streamFilter.length() + 1];
-    memcpy(filter_app, streamFilter.toLocal8Bit().data(), streamFilter.length());
-    filter_app[streamFilter.length()] = 0x00;
+    // Безопасная строка вместо new[]/memcpy: исключена утечка при выходе и лишнее копирование
+    QByteArray filterStr = streamFilter.toLocal8Bit();
 
     bpf_u_int32 mask;
     bpf_u_int32 net;
@@ -454,16 +443,16 @@ void CCapture::run() {
     //Get net address and interface mask
     pcap_lookupnet(d->name, &net, &mask, errbuf);
 
-    if (pcap_compile(pcapHandle, &filter, filter_app, 0, mask) == -1) {
+    if (pcap_compile(pcapHandle, &filter, filterStr.constData(), 0, mask) == -1) {
         //exit(-1);
     }
-    delete [] filter_app;
 
     if (pcap_setfilter(pcapHandle, &filter) == -1) {
         //exit(-1);
     }
 
     dataMeasured.clear();
+    dataMeasured.reserve(MAX_DATA);
     emit setCaptureIsRunning(true);
 
     bool doAdd = false;
@@ -472,7 +461,7 @@ void CCapture::run() {
     //QFile f("_data.log");
     //f.open(QIODevice::WriteOnly);
 
-    while(!*stopThread) {
+    while(!stopThread->load()) {
         pcap_pkthdr* pkt_header;
         const u_char* pkt_data;
         int res = pcap_next_ex(pcapHandle, &pkt_header, &pkt_data);
@@ -485,10 +474,8 @@ void CCapture::run() {
             SVDecoded d;
             decode_light(packet_data, d);
 
-            if (d.svID[0] == streamName) {
-                //for (size_t zx = 0; zx < d.counter.size();zx++)
-                    //f.write(QString("%1 | %2\n").arg(d.counter.at(zx)).arg(d.Ua.at(zx)).toLocal8Bit());
-
+            // Защита: svID может быть пуст, если пакет не разобрался (раньше - выход за границы)
+            if (!d.svID.empty() && d.svID[0] == streamName) {
                 if (!doAdd) {
                     if (d.counter[0] == 0)
                         doAdd = true;
@@ -497,10 +484,8 @@ void CCapture::run() {
                     if (dataMeasured.size() < MAX_DATA) {
                         dataMeasured.push_back(d);
                     } else {
-                        bool ready = false;
-                        emit displayData(&dataMeasured,&ready);
-                        while(!ready)
-                            uDelay(3);
+                        // GUI блокирует нас, пока не отрисует данные (BlockingQueuedConnection)
+                        emit displayData(&dataMeasured);
                         dataMeasured.clear();
                         doAdd = false;
                     }
@@ -509,12 +494,9 @@ void CCapture::run() {
         } else if (res == 0) { //timeout - do nothing
             doAdd = false;
             dataMeasured.clear();
-            bool ready = false;
-            emit displayData(&dataMeasured,&ready);
-            while(!ready)
-                uDelay(3);
+            emit displayData(&dataMeasured);
         } else if (res < 0) {
-                *stopThread = true;
+                stopThread->store(true);
         }
     }
 

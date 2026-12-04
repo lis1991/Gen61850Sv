@@ -7,29 +7,27 @@ const QString shapeFileName = "_shape.sgl";
 const int fileFieldW = 12;
 
 SGenParams::SGenParams() {
-    mutex = new QMutex();
-
     Ua_A = Ub_A = Uc_A = Un_A = 0.0;
     Ua_G = Ub_G = Uc_G = Un_G = 0.0;
     Ia_A = Ib_A = Ic_A = In_A = 0.0;
     Ia_G = Ib_G = Ic_G = In_G = 0.0;
 
     discrete = DISCRETE_80;
-    
+
     dstMac[0] = 0x00;
     dstMac[1] = 0x25;
     dstMac[2] = 0x22;
     dstMac[3] = 0xEB;
     dstMac[4] = 0xC5;
     dstMac[5] = 0x51;
-    
+
     srcMac[0] = 0x00;
     srcMac[1] = 0x25;
     srcMac[2] = 0x22;
     srcMac[3] = 0xEB;
     srcMac[4] = 0xC5;
     srcMac[5] = 0x51;
-    
+
     svId.push_back('F');
     svId.push_back('C');
     svId.push_back('V');
@@ -46,25 +44,24 @@ SGenParams::SGenParams() {
     loadShape();
 }
 SGenParams::~SGenParams() {
-    delete mutex;
 }
 
 SGenParams::SGenParams(const SGenParams& src) {
-    init(src);
+    QMutexLocker ml(&src.mutex);
+    copyFields(src);
 }
 
 SGenParams& SGenParams::operator=(const SGenParams& src) {
-    if (this != &src)
-        init(src);
+    if (this != &src) {
+        QMutexLocker mlDst(&mutex);
+        QMutexLocker mlSrc(&src.mutex);
+        copyFields(src);
+    }
 
     return *this;
 }
 
-void SGenParams::init(const SGenParams& src) {
-    QMutexLocker ml(src.mutex);
-
-    mutex = new QMutex();
-
+void SGenParams::copyFields(const SGenParams& src) {
     Ua_A = src.Ua_A;
     Ub_A = src.Ub_A;
     Uc_A = src.Uc_A;
@@ -95,45 +92,38 @@ void SGenParams::init(const SGenParams& src) {
     svId = src.svId;
 }
 
-SGenParams::SGenParams(const CSettings &settings) {
-    mutex = new QMutex();
-    Ua_A = settings.signalAmplitudeUa;
-    Ua_G = settings.signalPhaseUa;
-    Ub_A = settings.signalAmplitudeUb;
-    Ub_G = settings.signalPhaseUb;
-    Uc_A = settings.signalAmplitudeUc;
-    Uc_G = settings.signalPhaseUc;
-    Un_A = settings.signalAmplitudeUn;
-    Un_G = settings.signalPhaseUn;
+SGenParams::SGenParams(const SChannelConfig& cfg) {
+    Ua_A = cfg.signalAmplitudeUa;
+    Ua_G = cfg.signalPhaseUa;
+    Ub_A = cfg.signalAmplitudeUb;
+    Ub_G = cfg.signalPhaseUb;
+    Uc_A = cfg.signalAmplitudeUc;
+    Uc_G = cfg.signalPhaseUc;
+    Un_A = cfg.signalAmplitudeUn;
+    Un_G = cfg.signalPhaseUn;
 
-    Ia_A = settings.signalAmplitudeIa;
-    Ia_G = settings.signalPhaseIa;
-    Ib_A = settings.signalAmplitudeIb;
-    Ib_G = settings.signalPhaseIb;
-    Ic_A = settings.signalAmplitudeIc;
-    Ic_G = settings.signalPhaseIc;
-    In_A = settings.signalAmplitudeIn;
-    In_G = settings.signalPhaseIn;
+    Ia_A = cfg.signalAmplitudeIa;
+    Ia_G = cfg.signalPhaseIa;
+    Ib_A = cfg.signalAmplitudeIb;
+    Ib_G = cfg.signalPhaseIb;
+    Ic_A = cfg.signalAmplitudeIc;
+    Ic_G = cfg.signalPhaseIc;
+    In_A = cfg.signalAmplitudeIn;
+    In_G = cfg.signalPhaseIn;
 
-    freq = settings.signalFrequency;
+    freq = cfg.signalFrequency;
 
-    setDstMac(settings.destinationMac);
-    setSrcMac(settings.genMac);
-    setSvId(settings.genStreamId);
+    setDstMac(cfg.destinationMac);
+    setSrcMac(cfg.genMac);
+    setSvId(cfg.genStreamId);
 
-    discrete = static_cast<DISCRETE>(settings.signalDiscrete);
+    discrete = cfg.signalDiscrete;
 
-    shape = settings.signalShape;
+    shape = cfg.signalShape;
 
     loadShape();
-    /*
-    if (fabs(settings.signal1stHarmonicA) > tinyDouble && Ak.size() > 1)
-        Ak[1] = settings.signal1stHarmonicA;
-
-    if (fabs(settings.signal1stHarmonicPhi) > tinyDouble && phik.size() > 1)
-        phik[1] = settings.signal1stHarmonicPhi;
-    */
 }
+
 void SGenParams::loadShape() {
     QFile f(shapeFileName);
     if (f.open(QIODevice::ReadOnly)) {

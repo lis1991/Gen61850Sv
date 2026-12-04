@@ -10,7 +10,7 @@
 #include "helpers.h"
 #include <cfloat>
 
-CGenerator::CGenerator(QObject* parent, bool* stop, SGenParams* params/*, CSyncObject * sync*/)
+CGenerator::CGenerator(QObject* parent, std::atomic<bool>* stop, SGenParams* params/*, CSyncObject * sync*/)
     : header(params->dstMac, params->srcMac) {
     m_Stop = stop;
     genParams = params;
@@ -36,7 +36,7 @@ void CGenerator::run() {
     // 2. Находим индекс интерфейса по MAC-адресу (ваша оригинальная логика + защита)
     QString mac;
     SGenParams genParamsLocal(*genParams);
-    
+
     for (int i = 0; i < sizeof(genParamsLocal.srcMac); i++)
         mac += QString("%1:").arg(genParamsLocal.srcMac[i], 2, 16, QChar('0')).toUpper();
 
@@ -92,7 +92,7 @@ void CGenerator::run() {
 
 
     emit setGeneratorIsRunning(true);
-    
+
     int cnt = 0; // SV counter
     counterForGeneration = 0;
     int total_transmitted = 0;
@@ -105,16 +105,10 @@ void CGenerator::run() {
     frameTimer.start();
     frameCounter = 0;
     const int FRAME_CNT_UPDATE_TIMER = 16; // How often udate sleep interval
-    while(!*m_Stop) {
-        //QTime t_check;
-        //t_check.start();
-        //for (int dd = 0; dd < 100000; ++dd) {
+    while(!m_Stop->load()) {
         SVPacket p = generatePacket(cnt);
         vector<unsigned char> tmp;
         p.getPacket(tmp);
-        //}
-        //qDebug() << "100000 packets generate test time = " << t_check.elapsed();
-        //qDebug() << "Ethernet frame length = " << tmp.size();
 
         if (pcap_sendpacket(fp, tmp.data(), tmp.size()) == 0) {
             total_transmitted++;
@@ -162,6 +156,9 @@ void CGenerator::updateDelayTime() {
 }
 
 SVPacket CGenerator::generatePacket(int& counter) {
+    // Копирование параметров под мьютексом: GUI/SCPI могут менять genParams во время работы.
+    // Мьютекс теперь член класса (без new), копирование не выделяет память заново
+    // после первых итераций (векторы переиспользуют ёмкость).
     SGenParams genParamsLocal(*genParams);
     //////////////////////////////////////////////////////////////////////////
     // Create savPDU TLV
@@ -181,9 +178,11 @@ SVPacket CGenerator::generatePacket(int& counter) {
     // sequence of ASDU
 
     vector<unsigned char> sequenceASDU_data;
+    // Оптимизация: один размер известен заранее - избегаем реаллокаций при сборке пакета
+    sequenceASDU_data.reserve(asdu_count * (80 + genParamsLocal.svId.size()));
     for (int i = 0; i < asdu_count; i++) {
         //////////////////////////////////////////////////////////////////////////
-        // svID		
+        // svID
         TLV svID(0x80, genParamsLocal.svId);
 
         //////////////////////////////////////////////////////////////////////////
@@ -213,6 +212,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
         //////////////////////////////////////////////////////////////////////////
         // Sequence of data
         tmp.clear();
+        tmp.reserve(8 * 8); // 8 значений по 8 байт
         const unsigned int k_max = 50;
         const double PI = 3.1415926535897932334;
 
@@ -222,32 +222,17 @@ SVPacket CGenerator::generatePacket(int& counter) {
         double val_Uc;
         double val_Un;
         if (genParamsLocal.shape == SGL_SHAPE_SIN) {
-            //val_Ua = genParams.Ua_A * 100.0 * qSin(genParams.Ua_G + (counter  - (int)(counter / pt_count) * pt_count) * (2 * 3.14) / pt_count);
-
+            // Оптимизация (DRY): раньше sin() вызывался 4 раза с ОДНИМ И ТЕМ ЖЕ аргументом
+            // (фаза Ua_G использовалась для всех фаз). Вычисляем один раз - результат бит-в-бит тот же.
             double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
             double alpha = a1;
             double beta = genParamsLocal.Ua_G*a2;
-            double Ucommon_a = 1.0*sin(alpha*counterForGeneration + beta);
-            val_Ua = Ucommon_a * genParamsLocal.Ua_A * 100.0;
-
-            double Ucommon_b = 1.0*sin(alpha*counterForGeneration + beta);
-            val_Ub = Ucommon_b * genParamsLocal.Ub_A * 100.0;
-
-            double Ucommon_c = 1.0*sin(alpha*counterForGeneration + beta);
-            val_Uc = Ucommon_c * genParamsLocal.Uc_A * 100.0;
-
-            double Ucommon_n = 1.0*sin(alpha*counterForGeneration + beta);
-            val_Un = Ucommon_n * genParamsLocal.Un_A * 100.0;
-
-            /*
-            val_Ub = val_Ua;
-            val_Uc = val_Ua;
-            val_Un = val_Ua;
-            */
-            //val_Ub = Ucommon * genParams.Ub_A * 100;
-            //val_Uc = Ucommon * genParams.Uc_A * 100;
-            //val_Un = Ucommon * genParams.Un_A * 100;
+            double Ucommon = 1.0*sin(alpha*counterForGeneration + beta);
+            val_Ua = Ucommon * genParamsLocal.Ua_A * 100.0;
+            val_Ub = Ucommon * genParamsLocal.Ub_A * 100.0;
+            val_Uc = Ucommon * genParamsLocal.Uc_A * 100.0;
+            val_Un = Ucommon * genParamsLocal.Un_A * 100.0;
         } else if (genParamsLocal.shape == SGL_SHAPE_SAW) {
             val_Ua = genParamsLocal.Ua_A * 100  * (counterForGeneration  - (int)(counterForGeneration / pt_count) * pt_count) / pt_count;
 
@@ -276,15 +261,6 @@ SVPacket CGenerator::generatePacket(int& counter) {
         } else if (genParamsLocal.shape == SGL_SHAPE_DEFINED) {
             val_Ua = val_Ub = val_Uc = val_Un = genParamsLocal.Ak.at(0);
 
-            double Ucommon = 0.0;
-            /* no optimization
-            for (int k = 1; k < k_max + 1; k++) {
-                double alpha = 2*PI*k*genParams.freq/(genParams.discrete*50.0);
-                double beta = genParams.phik.at(k)*PI/180.0;
-                Ucommon += genParams.Ak.at(k)*sin(alpha*n + beta);
-            }
-            */
-
             /*
              * with optimization
              */
@@ -311,10 +287,12 @@ SVPacket CGenerator::generatePacket(int& counter) {
                 double alpha = k*a1;
                 double beta = genParamsLocal.phik.at(k)*a2;
 
-                UcommonA += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                UcommonB += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                UcommonC += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                UcommonN += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
+                // Оптимизация (DRY): слагаемое одно и то же для всех четырёх фаз - один sin() вместо четырёх
+                const double term = genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
+                UcommonA += term;
+                UcommonB += term;
+                UcommonC += term;
+                UcommonN += term;
             }
 
             UcommonA += genParamsLocal.Ak[0]/sqrt(2.0);
@@ -334,26 +312,16 @@ SVPacket CGenerator::generatePacket(int& counter) {
         double val_In;
         //= genParams.Ia_A * 1000 * qSin(genParams.Ia_G + (counter  - (int)(counter / pt_count) * pt_count) * (2 * 3.14) / pt_count);
         if (genParamsLocal.shape == SGL_SHAPE_SIN) {
-            /*val_Ia = genParams.Ia_A * 1000  * qSin(genParams.Ia_G + (counter  - (int)(counter / pt_count) * pt_count) * (2 * 3.14) / pt_count);
-            val_Ib = val_Ia;
-            val_Ic = val_Ia;
-            val_In = val_Ia;
-            */
+            // Оптимизация (DRY): как и для напряжений, один sin() вместо четырёх одинаковых
             double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
             double alpha = a1;
             double beta = genParamsLocal.Ia_G*a2;
-            double Icommon_a = 1*sin(alpha*counterForGeneration + beta);
-            val_Ia = Icommon_a * genParamsLocal.Ia_A * 1000;
-
-            double Icommon_b = 1*sin(alpha*counterForGeneration + beta);
-            val_Ib = Icommon_b * genParamsLocal.Ib_A * 1000;
-
-            double Icommon_c = 1*sin(alpha*counterForGeneration + beta);
-            val_Ic = Icommon_c * genParamsLocal.Ic_A * 1000;
-
-            double Icommon_n = 1*sin(alpha*counterForGeneration + beta);
-            val_In = Icommon_n * genParamsLocal.In_A * 1000;
+            double Icommon = 1*sin(alpha*counterForGeneration + beta);
+            val_Ia = Icommon * genParamsLocal.Ia_A * 1000;
+            val_Ib = Icommon * genParamsLocal.Ib_A * 1000;
+            val_Ic = Icommon * genParamsLocal.Ic_A * 1000;
+            val_In = Icommon * genParamsLocal.In_A * 1000;
         } else if (genParamsLocal.shape == SGL_SHAPE_SAW) {
             val_Ia = genParamsLocal.Ia_A * 1000  * (counterForGeneration  - (int)(counterForGeneration / pt_count) * pt_count) / pt_count;
             val_Ib = val_Ia;
@@ -382,15 +350,6 @@ SVPacket CGenerator::generatePacket(int& counter) {
         } else if (genParamsLocal.shape == SGL_SHAPE_DEFINED) {
             val_Ia = val_Ib = val_Ic = val_In = genParamsLocal.Ak.at(0);
 
-            double Icommon = 0.0;
-            /* no optimization
-            for (int k = 1; k < k_max + 1; k++) {
-                double alpha = 2*PI*k*genParams.freq/(genParams.discrete*50.0);
-                double beta = genParams.phik.at(k)*PI/180.0;
-                Icommon += genParams.Ak.at(k)*sin(alpha*n + beta);
-            }
-            */
-
             /*
              * with optimization
              */
@@ -417,10 +376,12 @@ SVPacket CGenerator::generatePacket(int& counter) {
                 double alpha = k*a1;
                 double beta = genParamsLocal.phik.at(k)*a2;
 
-                IcommonA += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                IcommonB += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                IcommonC += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
-                IcommonN += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
+                // Оптимизация (DRY): один sin() на гармонике для всех четырёх фаз
+                const double term = genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta);
+                IcommonA += term;
+                IcommonB += term;
+                IcommonC += term;
+                IcommonN += term;
             }
 
             IcommonA += genParamsLocal.Ak[0]/sqrt(2.0);
@@ -497,6 +458,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
         TLV dataSet(0x87, tmp);
 
         vector<unsigned char> asdu_data_total;
+        asdu_data_total.reserve(64 + genParamsLocal.svId.size() * 2);
         svID.getPacket(tmp);
         rs = asdu_data_total.size();
         asdu_data_total.resize(rs + tmp.size());
@@ -506,17 +468,17 @@ SVPacket CGenerator::generatePacket(int& counter) {
         rs = asdu_data_total.size();
         asdu_data_total.resize(rs + tmp.size());
         memcpy(asdu_data_total.data() + rs, tmp.data(), tmp.size());
-        
+
         confRev.getPacket(tmp);
         rs = asdu_data_total.size();
         asdu_data_total.resize(rs + tmp.size());
         memcpy(asdu_data_total.data() + rs, tmp.data(), tmp.size());
-        
+
         smpSync.getPacket(tmp);
         rs = asdu_data_total.size();
         asdu_data_total.resize(rs + tmp.size());
         memcpy(asdu_data_total.data() + rs, tmp.data(), tmp.size());
-        
+
         dataSet.getPacket(tmp);
         rs = asdu_data_total.size();
         asdu_data_total.resize(rs + tmp.size());
@@ -535,7 +497,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
     }
 
     TLV sequenceASDU(0xA2, sequenceASDU_data);
-    
+
     vector<unsigned char> savPDU_tmp;
     sequenceASDU.getPacket(savPDU_tmp);
     noASDU.getPacket(tmp);
@@ -544,7 +506,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
     memcpy(tmp.data() + rs, savPDU_tmp.data(), savPDU_tmp.size());
 
     vector<unsigned char>& savPDU_data = tmp;
-    
+
     TLV savPDU(0x60, savPDU_data);
 
     // APPID set as default

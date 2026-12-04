@@ -1,0 +1,400 @@
+#include "channel.h"
+#include "ui_channel.h"
+#include "helpers.h"
+#include <QTest>
+#include <QMutexLocker>
+#include <QGridLayout>
+
+CChannel::CChannel(const SChannelConfig& cfg,
+                   const QString& macFront, const QString& frontName,
+                   const QString& macRear,  const QString& rearName,
+                   QWidget* parent)
+    : QWidget(parent),
+      stopGenThread(true),
+      stopCaptureThread(true),
+      m_macFront(macFront),
+      m_frontName(frontName),
+      m_macRear(macRear),
+      m_rearName(rearName)
+{
+    ui = new Ui::Channel;
+    ui->setupUi(this);
+
+    chartUI = new CPlotCurve(CPlotCurve::CURVE, this);
+
+    QPalette palU = chartUI->axisWidget(QwtPlot::yLeft)->palette();
+    QPalette palI = chartUI->axisWidget(QwtPlot::yLeft)->palette();
+
+    palU.setColor(QPalette::WindowText, CHART_COLORS::chart_U);
+    palU.setColor(QPalette::Text, CHART_COLORS::chart_U);
+    palI.setColor(QPalette::WindowText, CHART_COLORS::chart_I);
+    palI.setColor(QPalette::Text, CHART_COLORS::chart_I);
+
+    chartUI->addCurve();
+    chartUI->setCurveColor(0, QColor(CHART_COLORS::chart_U));
+    chartUI->setCurveColor(1, QColor(CHART_COLORS::chart_I));
+    chartUI->setAxisTitle(QwtPlot::yLeft, tr("Ua, В"));
+    chartUI->setAxisTitle(QwtPlot::yRight, tr("Ia, А"));
+    chartUI->axisWidget(QwtPlot::yLeft)->setPalette(palU);
+    chartUI->axisWidget(QwtPlot::yRight)->setPalette(palI);
+
+    ui->frameChart->setLayout(new QGridLayout());
+    ui->frameChart->layout()->setMargin(0);
+    ui->frameChart->layout()->addWidget(chartUI);
+
+    QVBoxLayout *layout = new QVBoxLayout();
+    layout->setMargin(0);
+    ui->frameShape->setLayout(layout);
+
+    shapeDisplay = new ShapeDisplay();
+    layout->addWidget(shapeDisplay);
+
+    shapeDefine = new ShapeDefine();
+    shapeDefine->setVisible(false);
+
+    shapeDisplay->setVisible(true);
+
+    genThread = NULL;
+    captureThread = NULL;
+    genParams = new SGenParams(cfg); // стартовые значения из конфига, ниже перезапишутся из UI
+
+    fillInterfaceCombos();
+    applyConfig(cfg);
+
+    setGeneratorIsRunning(false); // для обновления UI
+    setCaptureIsRunning(false);
+
+    QObject::connect(ui->genStartStop, SIGNAL(clicked()), this, SLOT(onGenStartStopClick()));
+    QObject::connect(ui->captureStartStop, SIGNAL(clicked()), this, SLOT(onCaptureStartStopClick()));
+
+    QObject::connect(ui->signalShapeSin, &QRadioButton::clicked, this, &CChannel::onShapeChanged);
+    QObject::connect(ui->signalShapeSaw, &QRadioButton::clicked, this, &CChannel::onShapeChanged);
+    QObject::connect(ui->signalShapeTriangle, &QRadioButton::clicked, this, &CChannel::onShapeChanged);
+    QObject::connect(ui->signalShapeMeander, &QRadioButton::clicked, this, &CChannel::onShapeChanged);
+    QObject::connect(ui->signalShapeDefined, &QRadioButton::clicked, this, &CChannel::onShapeChanged);
+
+    ui->bnApply->setEnabled(false);
+
+    // DRY: 17 одинаковых connect() заменены одним циклом по списку контролов
+    const QList<QLineEdit*> watched = QList<QLineEdit*>()
+            << ui->signalAmplitudeUa << ui->signalAmplitudeUb << ui->signalAmplitudeUc << ui->signalAmplitudeUn
+            << ui->signalAmplitudeIa << ui->signalAmplitudeIb << ui->signalAmplitudeIc << ui->signalAmplitudeIn
+            << ui->signalPhaseUa << ui->signalPhaseUb << ui->signalPhaseUc << ui->signalPhaseUn
+            << ui->signalPhaseIa << ui->signalPhaseIb << ui->signalPhaseIc << ui->signalPhaseIn
+            << ui->signalFrequency;
+    foreach (QLineEdit* le, watched)
+        QObject::connect(le, &QLineEdit::textChanged, this, &CChannel::onParamsChanged);
+
+    QObject::connect(ui->bnApply, &QPushButton::clicked, this, &CChannel::onApplyClick);
+}
+
+CChannel::~CChannel() {
+    // Останавливаем потоки: важно делать это до разрушения UI (потоки шлют сигналы в слоты канала)
+    stopGenerator();
+    stopCapture();
+    delete genParams;
+    delete ui;
+}
+
+void CChannel::fillInterfaceCombos() {
+    // DRY: заполнение было продублировано для genMac/captureMac, теперь общий helper
+    fillInterfaceCombo(ui->genMac, m_macFront, m_frontName, m_macRear, m_rearName);
+    fillInterfaceCombo(ui->captureMac, m_macFront, m_frontName, m_macRear, m_rearName);
+}
+
+void CChannel::uiToConfig() {
+    if (ui->signalShapeSin->isChecked())
+        m_config.signalShape = SGL_SHAPE_SIN;
+    else if (ui->signalShapeTriangle->isChecked())
+        m_config.signalShape = SGL_SHAPE_TRIANGLE;
+    else if (ui->signalShapeMeander->isChecked())
+        m_config.signalShape = SGL_SHAPE_MEANDER;
+    else if (ui->signalShapeSaw->isChecked())
+        m_config.signalShape = SGL_SHAPE_SAW;
+    else if (ui->signalShapeDefined->isChecked())
+        m_config.signalShape = SGL_SHAPE_DEFINED;
+
+    m_config.signalAmplitudeUa = ui->signalAmplitudeUa->text().toDouble();
+    m_config.signalAmplitudeUb = ui->signalAmplitudeUb->text().toDouble();
+    m_config.signalAmplitudeUc = ui->signalAmplitudeUc->text().toDouble();
+    m_config.signalAmplitudeUn = ui->signalAmplitudeUn->text().toDouble();
+
+    m_config.signalAmplitudeIa = ui->signalAmplitudeIa->text().toDouble();
+    m_config.signalAmplitudeIb = ui->signalAmplitudeIb->text().toDouble();
+    m_config.signalAmplitudeIc = ui->signalAmplitudeIc->text().toDouble();
+    m_config.signalAmplitudeIn = ui->signalAmplitudeIn->text().toDouble();
+    m_config.signalFrequency = ui->signalFrequency->text().toDouble();
+    m_config.signalPhaseUa = ui->signalPhaseUa->text().toDouble();
+    m_config.signalPhaseUb = ui->signalPhaseUb->text().toDouble();
+    m_config.signalPhaseUc = ui->signalPhaseUc->text().toDouble();
+    m_config.signalPhaseUn = ui->signalPhaseUn->text().toDouble();
+    m_config.signalPhaseIa = ui->signalPhaseIa->text().toDouble();
+    m_config.signalPhaseIb = ui->signalPhaseIb->text().toDouble();
+    m_config.signalPhaseIc = ui->signalPhaseIc->text().toDouble();
+    m_config.signalPhaseIn = ui->signalPhaseIn->text().toDouble();
+
+    m_config.destinationMac = ui->destinationMac->text();
+    m_config.genStreamId = ui->genStreamId->text();
+
+    if (ui->discrete80->isChecked())
+        m_config.signalDiscrete = DISCRETE_80;
+    else if (ui->discrete256->isChecked())
+        m_config.signalDiscrete = DISCRETE_256;
+    else if (ui->discrete640->isChecked())
+        m_config.signalDiscrete = DISCRETE_640;
+    else if (ui->discrete1280->isChecked())
+        m_config.signalDiscrete = DISCRETE_1280;
+
+    m_config.genMac = comboMac(ui->genMac);
+    m_config.captureStreamId = ui->captureStreamId->text();
+    m_config.captureMac = comboMac(ui->captureMac);
+}
+
+SChannelConfig CChannel::getConfig() const {
+    return m_config;
+}
+
+void CChannel::applyConfig(const SChannelConfig& cfg) {
+    m_config = cfg;
+
+    ui->signalShapeSin->setChecked(m_config.signalShape == SGL_SHAPE_SIN);
+    ui->signalShapeTriangle->setChecked(m_config.signalShape == SGL_SHAPE_TRIANGLE);
+    ui->signalShapeMeander->setChecked(m_config.signalShape == SGL_SHAPE_MEANDER);
+    ui->signalShapeSaw->setChecked(m_config.signalShape == SGL_SHAPE_SAW);
+    ui->signalShapeDefined->setChecked(m_config.signalShape == SGL_SHAPE_DEFINED);
+    onShapeChanged();
+
+    ui->signalAmplitudeUa->setText(doubleToStr(m_config.signalAmplitudeUa));
+    ui->signalAmplitudeUb->setText(doubleToStr(m_config.signalAmplitudeUb));
+    ui->signalAmplitudeUc->setText(doubleToStr(m_config.signalAmplitudeUc));
+    ui->signalAmplitudeUn->setText(doubleToStr(m_config.signalAmplitudeUn));
+    ui->signalAmplitudeIa->setText(doubleToStr(m_config.signalAmplitudeIa));
+    ui->signalAmplitudeIb->setText(doubleToStr(m_config.signalAmplitudeIb));
+    ui->signalAmplitudeIc->setText(doubleToStr(m_config.signalAmplitudeIc));
+    ui->signalAmplitudeIn->setText(doubleToStr(m_config.signalAmplitudeIn));
+    ui->signalFrequency->setText(doubleToStr(m_config.signalFrequency));
+    ui->signalPhaseUa->setText(doubleToStr(m_config.signalPhaseUa));
+    ui->signalPhaseUb->setText(doubleToStr(m_config.signalPhaseUb));
+    ui->signalPhaseUc->setText(doubleToStr(m_config.signalPhaseUc));
+    ui->signalPhaseUn->setText(doubleToStr(m_config.signalPhaseUn));
+    ui->signalPhaseIa->setText(doubleToStr(m_config.signalPhaseIa));
+    ui->signalPhaseIb->setText(doubleToStr(m_config.signalPhaseIb));
+    ui->signalPhaseIc->setText(doubleToStr(m_config.signalPhaseIc));
+    ui->signalPhaseIn->setText(doubleToStr(m_config.signalPhaseIn));
+
+    ui->destinationMac->setText(m_config.destinationMac);
+    ui->genStreamId->setText(m_config.genStreamId);
+
+    ui->discrete80->setChecked(m_config.signalDiscrete == DISCRETE_80);
+    ui->discrete256->setChecked(m_config.signalDiscrete == DISCRETE_256);
+    ui->discrete640->setChecked(m_config.signalDiscrete == DISCRETE_640);
+    ui->discrete1280->setChecked(m_config.signalDiscrete == DISCRETE_1280);
+
+    selectComboMac(ui->genMac, m_config.genMac);
+    ui->captureStreamId->setText(m_config.captureStreamId);
+    selectComboMac(ui->captureMac, m_config.captureMac);
+
+    ui->bnApply->setEnabled(false);
+}
+
+void CChannel::onParamsChanged() {
+    ui->bnApply->setEnabled(true);
+}
+
+void CChannel::onApplyClick() {
+    uiToConfig();
+
+    // Копирование под мьютексом: поток генератора читает genParams в этот же момент
+    QMutexLocker ml(&genParams->mutexRef());
+    *genParams = SGenParams(m_config);
+
+    emit configChanged();
+    ui->bnApply->setEnabled(false);
+}
+
+void CChannel::setGeneratorIsRunning(bool isRunning) {
+    QString bnTxt = isRunning ? tr("Остановить") : tr("Запустить");
+    ui->genStartStop->setText(bnTxt);
+    ui->groupShape->setEnabled(!isRunning);
+    ui->group61850->setEnabled(!isRunning);
+    shapeDefine->setEnabled(!isRunning);
+
+    QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
+    ui->genStartStop->setIcon(img);
+}
+
+void CChannel::setCaptureIsRunning(bool isRunning) {
+    QString bnTxt = isRunning ? tr("Остановить") : tr("Запустить");
+    ui->captureStartStop->setText(bnTxt);
+    ui->groupCaptureParams->setEnabled(!isRunning);
+
+    QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
+    ui->captureStartStop->setIcon(img);
+}
+
+void CChannel::stopGenerator() {
+    if (genThread != NULL) {
+        stopGenThread = true;
+        // qWait обрабатывает события: если поток заблокирован в BlockingQueuedConnection
+        // (передача данных на график), слот всё равно выполнится и поток завершится
+        while(genThread->isRunning())
+            QTest::qWait( 100 );
+        delete genThread;
+        genThread = NULL;
+    }
+}
+
+void CChannel::stopCapture() {
+    if (captureThread != NULL) {
+        stopCaptureThread = true;
+        while(captureThread->isRunning())
+            QTest::qWait( 100 );
+        delete captureThread;
+        captureThread = NULL;
+    }
+}
+
+void CChannel::onGenStartStopClick() {
+    if (genThread != NULL) {
+        stopGenerator();
+    } else {
+        uiToConfig();
+        emit configChanged(); // сохранение настроек делает оболочка
+
+        QMutexLocker ml(&genParams->mutexRef());
+        *genParams = SGenParams(m_config);
+        ui->bnApply->setEnabled(false);
+
+        stopGenThread = false;
+        genThread = new CGenerator(this, &stopGenThread, genParams);
+        genThread->start();
+    }
+}
+
+void CChannel::onCaptureStartStopClick() {
+    if (captureThread != NULL) {
+        stopCapture();
+    } else {
+        uiToConfig();
+        emit configChanged();
+
+        stopCaptureThread = false;
+        captureThread = new CCapture(this, &stopCaptureThread);
+        captureThread->init(m_config.captureStreamId, m_config.captureMac);
+        captureThread->start(QThread::HighPriority);
+    }
+}
+
+void CChannel::displayData(vector<SVDecoded>* data) {
+    QVector<double> x, U, I;
+    size_t total = 0;
+    for (unsigned int i = 0; i < data->size(); ++i)
+        total += data->at(i).Ua.size();
+
+    // Оптимизация: заранее резервируем объём, чтобы не реаллокировать на каждом push_back
+    x.reserve(total);
+    U.reserve(total);
+    I.reserve(total);
+
+    int cnt = 0;
+    for (unsigned int i = 0; i < data->size(); ++i) {
+        for (int j = 0; j < data->at(i).Ua.size(); ++j) {
+            U.push_back(data->at(i).Ua.at(j));
+            I.push_back(data->at(i).Ia.at(j));
+            x.push_back(cnt++);
+        }
+    }
+
+    chartUI->setData(0, x, U);
+    chartUI->setData(1, x, I);
+    chartUI->doAutoScale();
+}
+
+void CChannel::onShapeChanged() {
+    ShapeDisplay::DISPLAY_SHAPE shape = ShapeDisplay::DISPLAY_SHAPE_NONE;
+
+    if (ui->signalShapeDefined->isChecked()) {
+        ui->frameShape->layout()->removeWidget(shapeDisplay);
+        ui->frameShape->layout()->addWidget(shapeDefine);
+
+        shapeDefine->setVisible(true);
+        shapeDisplay->setVisible(false);
+    } else {
+        ui->frameShape->layout()->removeWidget(shapeDefine);
+        ui->frameShape->layout()->addWidget(shapeDisplay);
+
+        shapeDefine->setVisible(false);
+        shapeDisplay->setVisible(true);
+
+        if (ui->signalShapeSin->isChecked())
+            shape = ShapeDisplay::DISPLAY_SHAPE_SIN;
+        if (ui->signalShapeTriangle->isChecked())
+            shape = ShapeDisplay::DISPLAY_SHAPE_TRIANGLE;
+        if (ui->signalShapeSaw->isChecked())
+            shape = ShapeDisplay::DISPLAY_SHAPE_SAW;
+        if (ui->signalShapeMeander->isChecked())
+            shape = ShapeDisplay::DISPLAY_SHAPE_MEANDER;
+
+        shapeDisplay->setShape(shape);
+    }
+}
+
+void CChannel::tcpSetVpp(double Vpp) {
+    {
+        QMutexLocker ml(&genParams->mutexRef());
+        genParams->Ua_A = genParams->Ub_A = genParams->Uc_A = genParams->Un_A = Vpp;
+    }
+    m_config.signalAmplitudeUa =
+        m_config.signalAmplitudeUb =
+        m_config.signalAmplitudeUc =
+        m_config.signalAmplitudeUn = Vpp;
+    applyConfig(m_config);
+    emit configChanged();
+}
+
+void CChannel::tcpSetIpp(double Ipp) {
+    {
+        QMutexLocker ml(&genParams->mutexRef());
+        genParams->Ia_A = genParams->Ib_A = genParams->Ic_A = genParams->In_A = Ipp;
+    }
+    m_config.signalAmplitudeIa =
+        m_config.signalAmplitudeIb =
+        m_config.signalAmplitudeIc =
+        m_config.signalAmplitudeIn = Ipp;
+    applyConfig(m_config);
+    emit configChanged();
+}
+
+void CChannel::tcpSetF(double F) {
+    {
+        QMutexLocker ml(&genParams->mutexRef());
+        genParams->freq = F;
+    }
+    m_config.signalFrequency = F;
+    applyConfig(m_config);
+    emit configChanged();
+}
+
+void CChannel::tcpSetPhi(double phi) {
+    {
+        QMutexLocker ml(&genParams->mutexRef());
+        genParams->Ua_G =
+            genParams->Ub_G =
+            genParams->Uc_G =
+            genParams->Un_G = phi;
+        genParams->Ia_G =
+            genParams->Ib_G =
+            genParams->Ic_G =
+            genParams->In_G = phi;
+    }
+    m_config.signalPhaseUa =
+        m_config.signalPhaseUb =
+        m_config.signalPhaseUc =
+        m_config.signalPhaseUn =
+        m_config.signalPhaseIa =
+        m_config.signalPhaseIb =
+        m_config.signalPhaseIc =
+        m_config.signalPhaseIn = phi;
+    applyConfig(m_config);
+    emit configChanged();
+}

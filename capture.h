@@ -2,6 +2,7 @@
 
 #pragma once
 #include <QThread>
+#include <atomic>
 #include "SVDecoded.h"
 
 #define WPCAP
@@ -13,12 +14,13 @@ class CCapture : public QThread {
     Q_OBJECT
 
 public:
-    CCapture(QObject* parent, bool* stop);
+    // stop - атомарный флаг: старый bool* без синхронизации - гонка данных (UB)
+    CCapture(QObject* parent, std::atomic<bool>* stop);
     ~CCapture(void);
     void init(const QString& streamName, const QString& mac);
     void run();
 private:
-    bool* stopThread;
+    std::atomic<bool>* stopThread;
     QString streamFilter;
     QString captureMac;
     string streamName;
@@ -28,5 +30,7 @@ private:
     vector<SVDecoded> dataMeasured;
 signals:
     void setCaptureIsRunning(bool);
-    void displayData(vector<SVDecoded>*,bool* ready);
+    // BlockingQueuedConnection: поток захвата блокируется, пока GUI не обработает данные.
+    // Раньше передача шла через bool* ready и активное ожидание (гонка данных).
+    void displayData(vector<SVDecoded>* data);
 };

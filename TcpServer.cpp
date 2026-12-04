@@ -22,6 +22,13 @@ TcpServer::~TcpServer() {
 }
 
 void TcpServer::onNewConnection() {
+    // A second connection replaces the previous one: otherwise the old socket
+    // leaked and its signals stayed connected to the server
+    if (client != NULL) {
+        client->disconnect();
+        client->deleteLater();
+        client = NULL;
+    }
     client = tcpServer.nextPendingConnection();
     dataBuffer.clear();
 

@@ -3,15 +3,8 @@
 
 #include <QMainWindow>
 #include "settings.h"
-#include "generator.h"
-#include "capture.h"
-#include "PlotCurve.h"
 
 #include "VirtualKeyboard.h"
-#include "ShapeDisplay.h"
-#include "ShapeDefine.h"
-
-
 #include "splash.h"
 #include "TcpServer.h"
 
@@ -19,48 +12,41 @@ namespace Ui {
     class MainWindow;
 }
 
+class CSideTabs;
+class CChannel;
+
+// Оболочка приложения: вертикальная панель вкладок, каждая вкладка —
+// независимый канал (CChannel) с полным набором Генератор/Параметры/Поток/Регистратор.
+// Вся работа с каналом теперь внутри CChannel, здесь только управление вкладками,
+// SCPI-проксирование в активный канал, клавиатура и сплэш.
 class MainWindow : public QMainWindow {
     Q_OBJECT
-    
+
 public:
     explicit MainWindow(QWidget *parent = 0);
     ~MainWindow();
-    
+
 private:
     Ui::MainWindow *ui;
     CSettings settings;
-    void uiToSettings();
-    void settingsToUi();
-    QString getGenMacFromUi(const int index = -1) const;
-    QString getCaptureMacFromUi(const int index = -1) const;
+
+    CSideTabs* sideTabs;
+    int channelCounter; // для генерации имён «Канал N»
 
     TcpServer scpiServer;
 
-    CGenerator *genThread;
-    CCapture *captureThread;
-    SGenParams *genParams;
-    //CSyncObject syncObj;
-    bool stopGenThread;
-    bool stopCaptureThread;
-
-    CPlotCurve *chartUI;
-
     QVirtualKeyboard *virtualKeyboard;
+    Splash *splash;
+
+    void buildUi();
+    CChannel* addChannel(const SChannelConfig& cfg, const QString& title);
+    CChannel* currentChannel() const;
+    void persistTabs(); // список каналов -> settings.channels (без записи файла)
     void installEventFilters(QObject* w);
     bool eventFilter(QObject *object, QEvent *event);
-    void setFontToChildControls(QObject* w, const QFont& f); //нужно чтобы шрифт не менялся при потере фокуса
+    void setFontToChildControls(QObject* w, const QFont& f);
 
-    ShapeDisplay* shapeDisplay;
-    ShapeDefine* shapeDefine;
-    Splash *splash;
 public slots:
-    void setGeneratorIsRunning(bool isRunning);
-    void setCaptureIsRunning(bool isRunning);
-    void onGenStartStopClick();
-    void onCaptureStartStopClick();
-    void displayData(vector<SVDecoded>* data, bool* ready);
-    void onShapeChanged();
-
     void onKeyPressed(int key);
     void splashStep();
 
@@ -69,8 +55,12 @@ public slots:
     void tcpSetF(double F);
     void tcpSetPhi(double phi);
 
-    void onParamsChanged();
-    void onApplyClick();
+private slots:
+    void onAddChannel();
+    void onChannelClosed(QWidget* page);
+    void onChannelRenamed(QWidget* page);
+    void onTabsCurrentChanged(int row);
+    void onChannelConfigChanged();
 };
 
 #endif // MAINWINDOW_H

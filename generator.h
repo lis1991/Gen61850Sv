@@ -1,5 +1,6 @@
 #pragma once
 #include <QThread>
+#include <atomic>
 #include "genParams.h"
 #include "SVPacket.h"
 //#include "SyncObject.h"
@@ -9,14 +10,15 @@ class CGenerator : public QThread {
     Q_OBJECT
 
 public:
-    CGenerator(QObject* parent, bool* stop, SGenParams* params);
+    // stop - атомарный флаг: старый bool* без синхронизации - гонка данных (UB)
+    CGenerator(QObject* parent, std::atomic<bool>* stop, SGenParams* params);
     ~CGenerator();
     void run();
 
 private:
-    bool* m_Stop;
-    SVPacket generatePacket(int& counter);
+    std::atomic<bool>* m_Stop;
     SGenParams* genParams;
+    SVPacket generatePacket(int& counter);
 
     EthernetHeader header;
 
@@ -28,4 +30,3 @@ private:
 signals:
     void setGeneratorIsRunning(bool);
 };
-

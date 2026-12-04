@@ -119,11 +119,7 @@ void CPlotCurve::addCurve()
 CPlotCurve::~CPlotCurve(void) {
 }
 
-void CPlotCurve::paintEvent(QPaintEvent *event) {
-    QPainter painter(this);
-    painter.setRenderHint( QPainter::Antialiasing, curves[ 0 ]->testRenderHint( QwtPlotItem::RenderAntialiased ) );	
-    replot();
-}
+// paintEvent удален: replot() внутри paintEvent зацикливал перерисовку. См. PlotCurve.h
 void CPlotCurve::setData(const unsigned char curveNum, const QVector< double >& x, const QVector< double >& y) {
     if (curveNum >= curves.size())
         throw(tr("Случилось что-то нехорошее"));
@@ -150,14 +146,14 @@ void CPlotCurve::setData(const unsigned char curveNum, const QVector< double >& 
             zoomer->setZoomBase(false);
         }
     }
-    repaint();
+    update(); // вместо repaint(): асинхронная перерисовка без вложенных синхронных отрисовок
 }
 
 void CPlotCurve::doAutoScale() {
     setAxisAutoScale(QwtPlot::xBottom, true);
     setAxisAutoScale(QwtPlot::yLeft, true);
     setAxisAutoScale(QwtPlot::yRight, true);
-    repaint();
+    update(); // вместо repaint(): асинхронная перерисовка без вложенных синхронных отрисовок
 }
 
 void CPlotCurve::setCurveColor(const unsigned int& curve, const QColor& color) {

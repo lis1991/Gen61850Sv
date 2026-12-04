@@ -5,7 +5,15 @@
 #include "pcap.h"
 #undef min
 
+#include <QComboBox>
+#include <QNetworkInterface>
+
 #define VERSION "1.5.0a";
+
+// Ключ динамического свойства QComboBox с MAC-адресом интерфейса.
+// ВАЖНО: имя должно совпадать с прежним (использовалось в MainWindow),
+// чтобы старые settings.ini продолжали работать.
+const QString macPropName = "Mac";
 
 QString getAppVersion() {
     return VERSION;
@@ -69,8 +77,54 @@ QString AddrToString(sockaddr* sa)
 
     default:
         strncpy(s, "Unknown AF", INET6_ADDRSTRLEN);
-        return NULL;
+        return QString();
     }
 
     return QString::fromLocal8Bit(s);
+}
+
+void fillInterfaceCombo(QComboBox* combo,
+                        const QString& macFront, const QString& frontName,
+                        const QString& macRear,  const QString& rearName) {
+    QList<QNetworkInterface> ifs = QNetworkInterface::allInterfaces();
+    for (int i = 0; i < ifs.count(); i++) {
+        // Проверяем, что это физический адаптер (длина MAC 17 символов) и это НЕ loopback
+        if (ifs.at(i).hardwareAddress().length() == 17 && !(ifs.at(i).flags() & QNetworkInterface::IsLoopBack)) {
+
+            QString ipStr = "---.---.---.---";
+            for (int x = 0; x < ifs.at(i).addressEntries().count(); x++) {
+                if (ifs.at(i).addressEntries().at(x).ip().protocol() == QAbstractSocket::IPv4Protocol) {
+                    ipStr = ifs.at(i).addressEntries().at(x).ip().toString();
+                    break;
+                }
+            }
+
+            QString s = ifs.at(i).hardwareAddress() + " (";
+            if (ifs.at(i).hardwareAddress() == macFront) {
+                s += frontName;
+            } else if (ifs.at(i).hardwareAddress() == macRear) {
+                s += rearName;
+            } else {
+                s += ifs.at(i).humanReadableName(); // имя адаптера, если MAC не совпадает с настройками
+            }
+            s += ")";
+
+            combo->addItem(s);
+            combo->setProperty(QString(macPropName + "%1").arg(combo->count() - 1).toLocal8Bit(), ifs.at(i).hardwareAddress());
+        }
+    }
+}
+
+QString comboMac(const QComboBox* combo, const int index) {
+    int i = index == -1 ? combo->currentIndex() : index;
+    return combo->property(QString(macPropName + "%1").arg(i).toLocal8Bit()).toString();
+}
+
+void selectComboMac(QComboBox* combo, const QString& mac) {
+    for (int i = 0; i < combo->count(); i++) {
+        if (mac == comboMac(combo, i)) {
+            combo->setCurrentIndex(i);
+            break;
+        }
+    }
 }
