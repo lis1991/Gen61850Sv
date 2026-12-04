@@ -1,6 +1,7 @@
 #ifndef HELPERS_H
 #define HELPERS_H
 #include <QString>
+#include <QIcon>
 
 #ifdef _MSC_VER
 #include <ws2tcpip.h>
@@ -24,6 +25,9 @@ void fillInterfaceCombo(QComboBox* combo,
                         const QString& macRear,  const QString& rearName);
 QString comboMac(const QComboBox* combo, const int index = -1);
 void selectComboMac(QComboBox* combo, const QString& mac);
+
+// Иконка вкладки канала - синусоида, рисуется в рантайме (замена Resources/movies.ico)
+QIcon sineIcon(int size = 24);
 
 #ifdef WIN32
 //int round(double r);

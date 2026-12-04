@@ -15,7 +15,7 @@ TLV::TLV(const unsigned char tag, const vector<unsigned char>& data) {
     this->data = data;
 }
 
-TLV::TLV(const vector<unsigned char>& raw_data) {
+TLV::TLV(gsl::span<const unsigned char> raw_data) {
     // Безопасность памяти: на вход приходит РАЗОБРАННЫЙ ИЗ СЕТИ пакет.
     // Раньше любые обращения raw_data[0]/[1] и memcpy без проверки размера
     // означали чтение за границами буфера на обрезанном/повреждённом пакете.

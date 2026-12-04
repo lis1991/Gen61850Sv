@@ -7,6 +7,10 @@
 
 #include <QComboBox>
 #include <QNetworkInterface>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <qmath.h>
 
 #define VERSION "1.5.0a";
 
@@ -127,4 +131,28 @@ void selectComboMac(QComboBox* combo, const QString& mac) {
             break;
         }
     }
+}
+
+QIcon sineIcon(int size) {
+    QPixmap pm(size, size);
+    pm.fill(Qt::transparent);
+
+    // Синусоида во всю ширину иконки: 1.5 периода, кривая начинается и заканчивается на осевой
+    const double mid = size / 2.0;
+    const double amp = size * 0.32;
+    const double period = size / 1.5;
+
+    QPainterPath path;
+    for (int x = 0; x <= size; x++)
+        path.lineTo(x, mid - amp * sin(2 * M_PI * x / period));
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(QColor(21, 101, 192)); // синий #1565C0
+    pen.setWidthF(size / 12.0);
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+    p.drawPath(path);
+
+    return QIcon(pm);
 }

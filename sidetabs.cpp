@@ -6,7 +6,7 @@
 #include <QPainter>
 
 namespace {
-    const int SIDE_WIDTH  = 120;  // ширина панели вкладок
+    const int SIDE_WIDTH  = 140;  // ширина панели вкладок (140 - чтобы "Канал NN" не обрезался)
     const int ITEM_HEIGHT = 42;
     const int CLOSE_SIZE  = 14;   // размер крестика
     const int ROLE_CLOSABLE = Qt::UserRole + 1;  // признак закрываемой вкладки

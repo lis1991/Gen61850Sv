@@ -3,6 +3,7 @@
 #pragma once
 #include <QThread>
 #include <atomic>
+#include <gsl/gsl>
 #include "SVDecoded.h"
 
 #define WPCAP
@@ -14,13 +15,14 @@ class CCapture : public QThread {
     Q_OBJECT
 
 public:
-    // stop - атомарный флаг: старый bool* без синхронизации - гонка данных (UB)
-    CCapture(QObject* parent, std::atomic<bool>* stop);
+    // stop - атомарный флаг (std::atomic): старый bool* без синхронизации - гонка данных (UB).
+    // not_null - "указатель никогда не NULL" на уровне типа (GSL, этап 4 из ANALYSIS.md)
+    CCapture(QObject* parent, gsl::not_null<std::atomic<bool>*> stop);
     ~CCapture(void);
     void init(const QString& streamName, const QString& mac);
     void run();
 private:
-    std::atomic<bool>* stopThread;
+    gsl::not_null<std::atomic<bool>*> stopThread;
     QString streamFilter;
     QString captureMac;
     string streamName;

@@ -10,10 +10,8 @@
 #include "helpers.h"
 #include <cfloat>
 
-CGenerator::CGenerator(QObject* parent, std::atomic<bool>* stop, SGenParams* params/*, CSyncObject * sync*/)
-    : header(params->dstMac, params->srcMac) {
-    m_Stop = stop;
-    genParams = params;
+CGenerator::CGenerator(QObject* parent, gsl::not_null<std::atomic<bool>*> stop, gsl::not_null<SGenParams*> params/*, CSyncObject * sync*/)
+    : m_Stop(stop), genParams(params), header(params->dstMac, params->srcMac) {
     //m_sync = sync;
     QObject::connect(this, SIGNAL(setGeneratorIsRunning(bool)), parent, SLOT(setGeneratorIsRunning(bool)));
     //QObject::connect( this, SIGNAL( setGeneratorStartTime() ), parent, SLOT( setGeneratorStartTime() ) );
@@ -25,6 +23,9 @@ CGenerator::~CGenerator(void) {
 void CGenerator::run() {
     char errbuf[PCAP_ERRBUF_SIZE];
     pcap_if_t *alldevs = nullptr;
+    // gsl::finally: список устройств освобождается при ЛЮБОМ выходе из run()
+    // (раньше 4 точки выхода дублировали pcap_freealldevs вручную)
+    auto freeAllDevs = gsl::finally([&alldevs]() { if (alldevs) pcap_freealldevs(alldevs); });
 
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
@@ -53,7 +54,6 @@ void CGenerator::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка: Сетевой интерфейс с MAC-адресом" << mac << "не найден в системе!";
-        pcap_freealldevs(alldevs);
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -75,7 +75,6 @@ void CGenerator::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
-        pcap_freealldevs(alldevs);
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -85,7 +84,6 @@ void CGenerator::run() {
     pcap_t* fp = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!fp) {
         qDebug() << "Ошибка pcap_open_live: " << errbuf;
-        pcap_freealldevs(alldevs);
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -132,8 +130,7 @@ void CGenerator::run() {
 
         uDelay(delayTime);
     }
-    // Очистка ресурсов Npcap перед выходом
-    pcap_freealldevs(alldevs);
+    // pcap_freealldevs вызывается gsl::finally при любом выходе; здесь закрываем только сам адаптер
     pcap_close(fp);
     emit setGeneratorIsRunning(false);
 

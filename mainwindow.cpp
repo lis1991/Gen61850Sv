@@ -93,7 +93,7 @@ CChannel* MainWindow::addChannel(const SChannelConfig& cfg, const QString& title
                                 settings.macFront, settings.frontName,
                                 settings.macRear, settings.rearName,
                                 this);
-    sideTabs->addPage(ch, title, QIcon(":/GenSv/Resources/movies.ico"), true);
+    sideTabs->addPage(ch, title, sineIcon(), true);
 
     // Шрифт и фильтры клавиатуры для контролов канала
     setFontToChildControls(ch, this->font());

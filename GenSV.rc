@@ -1,0 +1,2 @@
+// Application icon for GenSV.exe (sine wave, see GenSV.ico)
+IDI_ICON1 ICON "GenSV.ico"

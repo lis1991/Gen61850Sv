@@ -6,8 +6,8 @@
 
 const int MAX_DATA = 256;
 
-CCapture::CCapture(QObject* parent, std::atomic<bool>* stop) {
-    stopThread = stop;
+CCapture::CCapture(QObject* parent, gsl::not_null<std::atomic<bool>*> stop)
+    : stopThread(stop) {
     QObject::connect(this, SIGNAL(setCaptureIsRunning(bool)), parent, SLOT(setCaptureIsRunning(bool)));
     // Аргументы сигнала уходят в очередь между потоками: типы обязаны быть зарегистрированы.
     // В старом коде регистрация отсутствовала - соединение могло молча не сработать.
@@ -379,6 +379,9 @@ void CCapture::init(const QString& streamName, const QString& mac) {
 void CCapture::run() {
     char errbuf[PCAP_ERRBUF_SIZE];
     pcap_if_t* alldevs = nullptr;
+    // gsl::finally: список устройств освобождается при ЛЮБОМ выходе из run()
+    // (раньше 4 точки выхода дублировали pcap_freealldevs вручную)
+    auto freeAllDevs = gsl::finally([&alldevs]() { if (alldevs) pcap_freealldevs(alldevs); });
 
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
@@ -398,7 +401,6 @@ void CCapture::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка capture: Сетевой интерфейс с MAC-адресом" << captureMac << "не найден в системе!";
-        pcap_freealldevs(alldevs);
         return;
     }
 
@@ -419,7 +421,6 @@ void CCapture::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка capture: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
-        pcap_freealldevs(alldevs);
         return;
     }
 
@@ -428,7 +429,6 @@ void CCapture::run() {
     pcapHandle = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!pcapHandle) {
         qDebug() << "Ошибка capture pcap_open_live: " << errbuf;
-        pcap_freealldevs(alldevs);
         return;
     }
 
@@ -501,8 +501,7 @@ void CCapture::run() {
     }
 
     //f.close();
-    // Очистка ресурсов Npcap перед выходом
-    pcap_freealldevs(alldevs);
+    // pcap_freealldevs вызывается gsl::finally при любом выходе; здесь закрываем только сам адаптер
     pcap_close(pcapHandle);
     emit setCaptureIsRunning(false);
 }

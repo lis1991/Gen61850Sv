@@ -19,6 +19,10 @@ win32: INCLUDEPATH += WinPCap/Include \
     qwt/src
 linux: INCLUDEPATH += qwt/src
 
+# GSL (Guidelines Support Library): заголовки лежат в репозитории (third_party),
+# этап 4 из ANALYSIS.md - gsl::span/not_null/finally
+INCLUDEPATH += third_party/gsl/include
+
 #TEMPLATE = app
 
 
@@ -86,3 +90,6 @@ TRANSLATIONS   = GenSV_en.ts \
 GenSV_ru.ts
 
 RESOURCES = GenSv.qrc
+
+# Иконка GenSV.exe (qmake сам сгенерирует .rc для MSVC)
+win32: RC_ICONS = GenSV.ico
