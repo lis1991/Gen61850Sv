@@ -39,9 +39,10 @@
     <widget class="QFrame" name="frame">
      <property name="styleSheet">
       <string notr="true">QFrame#frame {
+background-color: white;
 background-image: url(:/GenSv/Resources/splash.jpg);
-background-position: top left;
-background-repeat: repeat-xy;
+background-position: center;
+background-repeat: no-repeat;
 }</string>
      </property>
      <property name="frameShape">
@@ -153,7 +154,7 @@ font-size: 18px;
         </property>
         <property name="text">
          <string>IEC61850-9.2LE Software Generator
-Версия 1.0.1a</string>
+Версия 1.6.0</string>
         </property>
         <property name="scaledContents">
          <bool>false</bool>

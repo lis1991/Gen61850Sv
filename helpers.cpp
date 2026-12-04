@@ -12,7 +12,10 @@
 #include <QPixmap>
 #include <qmath.h>
 
-#define VERSION "1.5.0a";
+namespace {
+    // Версия форка (показывается на загрузочном экране). Задаётся только здесь.
+    const QString APP_VERSION = QStringLiteral("1.6.0");
+}
 
 // Ключ динамического свойства QComboBox с MAC-адресом интерфейса.
 // ВАЖНО: имя должно совпадать с прежним (использовалось в MainWindow),
@@ -20,7 +23,7 @@
 const QString macPropName = "Mac";
 
 QString getAppVersion() {
-    return VERSION;
+    return APP_VERSION;
 }
 
 QString doubleToStr(const double val, const char digits) {

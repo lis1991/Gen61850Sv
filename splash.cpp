@@ -12,6 +12,14 @@ Splash::Splash(QWidget *parent) :
     ui->label->setText(tr("IEC61850-9.2LE Software Generator\nВерсия ") + getAppVersion());
 }
 
+void Splash::showEvent(QShowEvent* e) {
+    // Занять всю клиентскую область родительского окна, иначе элементы
+    // интерфейса видны по краям загрузочного экрана
+    if (parentWidget())
+        setGeometry(parentWidget()->rect());
+    QWidget::showEvent(e);
+}
+
 Splash::~Splash() {
     delete ui;
 }

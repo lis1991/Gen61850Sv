@@ -15,6 +15,9 @@ public:
     ~Splash();
 
     bool step();
+protected:
+    void showEvent(QShowEvent* e); // растянуть на всё окно при показе
+
 private:
     Ui::Splash *ui;
 };
