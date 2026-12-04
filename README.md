@@ -18,9 +18,6 @@ This repository is an active fork of the original IEC 61850-9-2 LE (Sampled Valu
 
 ---
 
-### ⚠️Warning: seriously outdated⚠️
-_Kept because some people still getting use of it_
-
 This is IEC61850-9.2LE Software Generator.
 
 Software can generate different shapes of voltages and currents, with bunch of editable parameters - amplitude, frequency, phase. Moreover, it can generate arbitrary waveform by defining harmonics amplitudes and phases.
@@ -54,9 +51,6 @@ Works under Windows and Linux.
 Distributed under Apache 2.0 license
 
 **Please note** this is an embedded software, so some settings looks weird. To use generator/capture you must tweak settings.ini - `macFront` and `macRear`. Also I am not sure whether it works on newer Windows versions.
-
-### ⚠️Предупреждение: крайне устарело⚠️
-_Сохранено, так как некоторые люди всё ещё находят ему применение_
 
 Это программный генератор IEC61850-9.2LE.
 
