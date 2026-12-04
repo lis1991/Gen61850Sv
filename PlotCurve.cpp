@@ -19,7 +19,12 @@ CPlotCurve::CPlotCurve( const CHART_TYPE ct, QWidget * parent )
     : QwtPlot(parent) {
     chartType = ct;
     setAutoReplot( false );
-    
+
+    // Ширину график получает от layout'а и не требует её минимумом:
+    // minLength оси Qwt растёт с числом подписей меток и иначе раздувает
+    // минимум страницы (появляется горизонтальная прокрутка на всех вкладках)
+    setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Expanding );
+
     // Set up grid
     QwtPlotGrid * g	= new QwtPlotGrid();
     g->setPen( QPen( CHART_COLORS::grid ) );

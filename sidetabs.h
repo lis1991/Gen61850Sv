@@ -13,6 +13,7 @@ class CNavList : public QListWidget {
 
 public:
     explicit CNavList(QWidget* parent = NULL);
+    void fitItemsToViewport(); // ширина элементов = ширине viewport без полосы прокрутки
 
 signals:
     void closeRequested(int row);
@@ -20,6 +21,7 @@ signals:
 protected:
     void mousePressEvent(QMouseEvent* e);
     void paintEvent(QPaintEvent* e);
+    void resizeEvent(QResizeEvent* e);
 
 private:
     QRect closeButtonRect(const QRect& itemRect) const;

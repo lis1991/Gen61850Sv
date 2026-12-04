@@ -20,7 +20,25 @@ CNavList::CNavList(QWidget* parent) : QListWidget(parent) {
     setEditTriggers(QAbstractItemView::DoubleClicked); // редактируются только элементы с флагом ItemIsEditable
     setUniformItemSizes(true);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn); // полоса постоянна: её появление не перекрывает крестики вкладок
     setWordWrap(false);
+}
+
+void CNavList::fitItemsToViewport() {
+    // Ширина элементов подгоняется под viewport (уже с учётом постоянной
+    // полосы прокрутки), поэтому крестик всегда в видимой части элемента
+    const int w = qMax(viewport()->width() - 2, 80);
+    for (int row = 0; row < count(); row++) {
+        QListWidgetItem* it = item(row);
+        if (it)
+            it->setSizeHint(QSize(w, ITEM_HEIGHT));
+    }
+}
+
+void CNavList::resizeEvent(QResizeEvent* e) {
+    QListWidget::resizeEvent(e);
+    fitItemsToViewport();
+    viewport()->update(); // перерисовать крестики
 }
 
 QRect CNavList::closeButtonRect(const QRect& r) const {
@@ -67,11 +85,14 @@ CSideTabs::CSideTabs(QWidget* parent) : QWidget(parent) {
     bnPlus = new QToolButton(this);
     bnPlus->setText("+");
     bnPlus->setMinimumHeight(28);
+    // По умолчанию QToolButton Fixed по горизонтали и не тянется лэйаутом -
+    // растягиваем на ширину панели (до границ вкладки)
+    bnPlus->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     QWidget* side = new QWidget(this);
     side->setFixedWidth(SIDE_WIDTH);
     QVBoxLayout* sideLay = new QVBoxLayout(side);
-    sideLay->setMargin(0);
+    sideLay->setContentsMargins(5, 0, 5, 5); // поля кнопки «+»: слева и снизу 5px
     sideLay->setSpacing(2);
     sideLay->addWidget(list, 1);
     sideLay->addWidget(bnPlus, 0);
@@ -102,6 +123,7 @@ int CSideTabs::addPage(QWidget* page, const QString& title, const QIcon& icon, b
     }
     it->setFlags(flags);
 
+    list->fitItemsToViewport(); // ширина элементов под viewport (не под полосу прокрутки)
     list->viewport()->update(); // перерисовать крестики
 
     int row = list->row(it);
