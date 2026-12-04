@@ -23,6 +23,11 @@ CCapture::~CCapture(void) {
 // Some code commented out as it is not part of LE specification,
 // but it could be useful in future
 void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
+    // Обрезанный/повреждённый кадр короче заголовков Ethernet+VLAN не разбираем:
+    // раньше чтение data[12]/data[13] и erase() уходили за границы буфера
+    if (data.size() < 26)
+        return;
+
     // Exclude ethernet header
     int trimFront = 22; //without TPID
     if (data[12] == 0x81 && data[13] == 0x00) // with TPID
@@ -76,6 +81,8 @@ void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
     res.QIn.reserve(n);
 
     for (unsigned char i = 0; i < noASDU_count; i++) {
+        if (sequenceASDU_data.empty())
+            break; // кадр оборван: erase по пустым данным приводил к UB
         TLV ASDU(sequenceASDU_data);
         //ASDUs.push_back(ASDU);
 
@@ -477,7 +484,7 @@ void CCapture::run() {
             // Защита: svID может быть пуст, если пакет не разобрался (раньше - выход за границы)
             if (!d.svID.empty() && d.svID[0] == streamName) {
                 if (!doAdd) {
-                    if (d.counter[0] == 0)
+                    if (!d.counter.empty() && d.counter[0] == 0)
                         doAdd = true;
                 }
                 if (doAdd) {

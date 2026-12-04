@@ -26,7 +26,7 @@ SChannelConfig::SChannelConfig() {
         signalPhaseIn = 0.0;
 
     signalDiscrete = DISCRETE_80;
-    destinationMac = "FF:FF:FF:FF:FF:FF";
+    destinationMac = "01:0C:CD:04:00:01"; // multicast SV по 9-2LE (01-0C-CD-04-xx-xx)
     genStreamId = "sampleStream";
     genMac = "FF:FF:FF:FF:FF:FF";
 

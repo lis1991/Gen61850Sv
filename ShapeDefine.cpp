@@ -59,9 +59,19 @@ void ShapeDefine::loadShape() {
 }
 
 void ShapeDefine::onEditClick() {
+    // Кнопка «Редактировать значение» без выбранной ячейки молча ничего
+    // не делала (currentRow() == -1). Теперь без выбора берём первую
+    // редактируемую ячейку - амплитуду 1-й гармоники (пункт 1 из замечаний)
+    if (ui.tableWidget->rowCount() == 0)
+        return;
     int curIndex = ui.tableWidget->currentRow();
     int curColumn = ui.tableWidget->currentColumn();
+    if (curIndex < 0)
+        curIndex = 0;
+    if (curColumn < COLUMN_AK || curColumn > COLUMN_PHIK)
+        curColumn = COLUMN_AK; // столбец N (номер гармоники) не редактируется
 
+    ui.tableWidget->setCurrentCell(curIndex, curColumn);
     QTableWidgetItem* item = ui.tableWidget->item(curIndex, curColumn);
     if (item) {
         editWnd->setText(item->text());
@@ -76,6 +86,8 @@ void ShapeDefine::onApplyValueClick() {
     int curColumn = ui.tableWidget->currentColumn();
 
     QTableWidgetItem* item = ui.tableWidget->item(curIndex, curColumn);
+    if (!item)
+        return; // выбор мог сброситься, пока окно редактирования открыто
     item->setText(QString("%1").arg(editWnd->getText()));
     saveShape();
 }

@@ -58,6 +58,7 @@ private:
 
 public:
     unsigned int getFramesPerPeriod() const;
+    static unsigned int framesPerPeriod(DISCRETE d); // N точек на период 50 Гц - нужен и валидации UI
     unsigned int getValsPerPacket() const;
 
 private:

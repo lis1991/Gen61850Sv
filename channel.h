@@ -71,6 +71,7 @@ private:
     void uiToConfig();
     void stopGenerator();
     void stopCapture();
+    bool validateParams(QStringList& errors) const; // физическая проверка параметров (Применить/Запустить)
 };
 
 #endif // CHANNEL_H

@@ -4,6 +4,7 @@
 #include <QTest>
 #include <QMutexLocker>
 #include <QGridLayout>
+#include <QMessageBox>
 
 CChannel::CChannel(const SChannelConfig& cfg,
                    const QString& macFront, const QString& frontName,
@@ -204,8 +205,16 @@ void CChannel::onParamsChanged() {
 void CChannel::onApplyClick() {
     uiToConfig();
 
-    // Копирование под мьютексом: поток генератора читает genParams в этот же момент
-    QMutexLocker ml(&genParams->mutexRef());
+    // Физическая проверка параметров: невоспроизводимые - не применяем
+    QStringList errors;
+    if (!validateParams(errors)) {
+        QMessageBox::warning(this, tr("Некорректные параметры"), errors.join("\n"));
+        return;
+    }
+
+    // БЕЗ внешнего QMutexLocker: operator= сам блокирует оба мьютекса.
+    // Раньше двойная блокировка одного QMutex одним потоком (QMutex
+    // неселф-рекурсивный) зависала навсегда - пункт 2 из замечаний
     *genParams = SGenParams(m_config);
 
     emit configChanged();
@@ -235,22 +244,29 @@ void CChannel::setCaptureIsRunning(bool isRunning) {
 void CChannel::stopGenerator() {
     if (genThread != NULL) {
         stopGenThread = true;
+        // Повторный клик на время останова запрещён: вложенный вызов обнулил бы
+        // genThread, и внешний цикл разыменовал бы NULL (крэш)
+        ui->genStartStop->setEnabled(false);
         // qWait обрабатывает события: если поток заблокирован в BlockingQueuedConnection
         // (передача данных на график), слот всё равно выполнится и поток завершится
-        while(genThread->isRunning())
-            QTest::qWait( 100 );
+        while(genThread != NULL && genThread->isRunning())
+            QTest::qWait( 50 );
         delete genThread;
         genThread = NULL;
+        ui->genStartStop->setEnabled(true);
     }
 }
 
 void CChannel::stopCapture() {
     if (captureThread != NULL) {
         stopCaptureThread = true;
-        while(captureThread->isRunning())
-            QTest::qWait( 100 );
+        // Аналогично stopGenerator: защита от повторного клика и NULL
+        ui->captureStartStop->setEnabled(false);
+        while(captureThread != NULL && captureThread->isRunning())
+            QTest::qWait( 50 );
         delete captureThread;
         captureThread = NULL;
+        ui->captureStartStop->setEnabled(true);
     }
 }
 
@@ -261,7 +277,16 @@ void CChannel::onGenStartStopClick() {
         uiToConfig();
         emit configChanged(); // сохранение настроек делает оболочка
 
-        QMutexLocker ml(&genParams->mutexRef());
+        // Физическая проверка: невоспроизводимый сигнал не запускаем
+        QStringList errors;
+        if (!validateParams(errors)) {
+            QMessageBox::warning(this, tr("Некорректные параметры"), errors.join("\n"));
+            return;
+        }
+
+        // БЕЗ внешнего QMutexLocker: operator= сам блокирует оба мьютекса.
+        // Раньше тот же QMutex блокировался дважды одним потоком -
+        // кнопка «Запустить» зависала навсегда (пункт 3 из замечаний)
         *genParams = SGenParams(m_config);
         ui->bnApply->setEnabled(false);
 
@@ -337,6 +362,75 @@ void CChannel::onShapeChanged() {
 
         shapeDisplay->setShape(shape);
     }
+}
+
+
+// Проверка физической воспроизводимости параметров (реальные формулы).
+// false = сигнал физически невозможно сгенерировать/передать; errors - причины.
+bool CChannel::validateParams(QStringList& errors) const {
+    const double f = m_config.signalFrequency;
+
+    // 1) Период сигнала T = 1/f существует только при f > 0; в генераторе
+    //    ещё и период точки = 50*N/f - при f <= 0 деление на ноль
+    if (!(f > 0))
+        errors << tr("Частота: должно быть f > 0 Гц (период T = 1/f не существует)");
+
+    // 2) Теорема Котельникова (Найквист): частота дискретизации
+    //    f_д = N*50 Гц; физически воспроизводимы только частоты f <= f_д/2
+    const double fDiscr = 50.0 * SGenParams::framesPerPeriod(m_config.signalDiscrete);
+    if (f > 0 && f > fDiscr / 2.0)
+        errors << tr("Частота %1 Гц выше Найквиста (f_д/2 = %2 Гц, f_д = %3 Гц) - алиасинг")
+                    .arg(f, 0, 'f', 1).arg(fDiscr / 2, 0, 'f', 1).arg(fDiscr, 0, 'f', 0);
+
+    // 3) Амплитуда физически неотрицательна (модуль вектора; отрицательная
+    //    амплитуда - это сдвиг фазы на 180 градусов)
+    const double ampU[4] = { m_config.signalAmplitudeUa, m_config.signalAmplitudeUb,
+                             m_config.signalAmplitudeUc, m_config.signalAmplitudeUn };
+    const double ampI[4] = { m_config.signalAmplitudeIa, m_config.signalAmplitudeIb,
+                             m_config.signalAmplitudeIc, m_config.signalAmplitudeIn };
+    const char* namesU[4] = { "Ua", "Ub", "Uc", "Un" };
+    const char* namesI[4] = { "Ia", "Ib", "Ic", "In" };
+    for (int i = 0; i < 4; ++i) {
+        if (ampU[i] < 0)
+            errors << tr("Амплитуда %1 = %2 В < 0 - физически некорректно")
+                          .arg(namesU[i]).arg(ampU[i], 0, 'f', 1);
+        if (ampI[i] < 0)
+            errors << tr("Амплитуда %1 = %2 А < 0 - физически некорректно")
+                          .arg(namesI[i]).arg(ampI[i], 0, 'f', 1);
+    }
+
+    // 4) Гармоники формы «Произвольная»: частота k-й гармоники равна k*f и
+    //    тоже обязана проходить Найквист; амплитуды Ak неотрицательны
+    SGenParams p; // читает текущий _shape.sgl
+    double sumAk = 1.0;
+    if (m_config.signalShape == SGL_SHAPE_DEFINED) {
+        if (p.Ak.size() < 2)
+            errors << tr("Форма «Произвольная»: в _shape.sgl нет гармоник");
+        sumAk = 0.0;
+        for (int k = 0; k < (int)p.Ak.size(); ++k) {
+            if (p.Ak[k] < 0)
+                errors << tr("Гармоника %1: Ak = %2 < 0").arg(k).arg(p.Ak[k], 0, 'f', 1);
+            sumAk += qAbs(p.Ak[k]);
+            if (k >= 1 && f > 0 && k * f > fDiscr / 2.0)
+                errors << tr("Гармоника %1 (%2 Гц) выше Найквиста (%3 Гц)")
+                              .arg(k).arg(k * f, 0, 'f', 1).arg(fDiscr / 2, 0, 'f', 1);
+        }
+    }
+
+    // 5) Переполнение int32: выборка в кадре = A * 100 (В) / 1000 (А) * Сумма|Ak|
+    //    обязана помещаться в 32-битный int (2^31 - 1), иначе сигнал искажается
+    const double uLimit = 2147483647.0 / (100.0 * sumAk);
+    const double iLimit = 2147483647.0 / (1000.0 * sumAk);
+    for (int i = 0; i < 4; ++i) {
+        if (ampU[i] > uLimit)
+            errors << tr("Амплитуда %1 = %2 В: A*100*|Ak| превышает int32 (макс. %3 В)")
+                          .arg(namesU[i]).arg(ampU[i], 0, 'f', 1).arg(uLimit, 0, 'f', 1);
+        if (ampI[i] > iLimit)
+            errors << tr("Амплитуда %1 = %2 А: A*1000*|Ak| превышает int32 (макс. %3 А)")
+                          .arg(namesI[i]).arg(ampI[i], 0, 'f', 1).arg(iLimit, 0, 'f', 1);
+    }
+
+    return errors.isEmpty();
 }
 
 void CChannel::tcpSetVpp(double Vpp) {

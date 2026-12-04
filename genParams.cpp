@@ -14,12 +14,14 @@ SGenParams::SGenParams() {
 
     discrete = DISCRETE_80;
 
-    dstMac[0] = 0x00;
-    dstMac[1] = 0x25;
-    dstMac[2] = 0x22;
-    dstMac[3] = 0xEB;
-    dstMac[4] = 0xC5;
-    dstMac[5] = 0x51;
+    // Multicast SV назначения по профилю 9-2LE: 01-0C-CD-04-xx-xx
+    // (раньше по умолчанию стоял MAC сетевой карты автора оригинала)
+    dstMac[0] = 0x01;
+    dstMac[1] = 0x0C;
+    dstMac[2] = 0xCD;
+    dstMac[3] = 0x04;
+    dstMac[4] = 0x00;
+    dstMac[5] = 0x01;
 
     srcMac[0] = 0x00;
     srcMac[1] = 0x25;
@@ -133,7 +135,7 @@ void SGenParams::loadShape() {
             QString str(array);
             QStringList sl = str.split('|');
             if (sl.count() < 3)
-                throw("Error parsing shape file");
+                continue; // битая строка: раньше throw() не перехватывался и ронял программу
             Ak.push_back(sl.at(1).toDouble());
             phik.push_back(sl.at(2).toDouble());
 
@@ -179,9 +181,9 @@ void SGenParams::setSvId(const QString& id) {
         svId.push_back(id.at(i).toLatin1());
 }
 
-unsigned int SGenParams::getFramesPerPeriod() const {
+unsigned int SGenParams::framesPerPeriod(DISCRETE d) {
     unsigned int res;
-    switch(discrete) {
+    switch(d) {
     case DISCRETE_80:
         res = 80;
         break;
@@ -199,6 +201,10 @@ unsigned int SGenParams::getFramesPerPeriod() const {
         break;
     }
     return res;
+}
+
+unsigned int SGenParams::getFramesPerPeriod() const {
+    return framesPerPeriod(discrete);
 }
 
 unsigned int SGenParams::getValsPerPacket() const {

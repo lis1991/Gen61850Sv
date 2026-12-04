@@ -82,7 +82,7 @@ void TcpServer::parseBuffer() {
                 cmdRes = true;
             }
             // Разбор команд
-            if (cmd[0] == ':') {
+            if (!cmd.isEmpty() && cmd[0] == ':') {
                 lastCommand.clear();
                 cmd.remove(0, 1);
             }

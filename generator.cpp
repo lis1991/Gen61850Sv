@@ -140,6 +140,10 @@ void CGenerator::run() {
 void CGenerator::updateDelayTime() {
     const double elapsed = frameTimer.elapsed();
 
+    // Защита: до первого замера делить на ноль нельзя
+    if (elapsed <= 0)
+        return;
+
     const int desiredRate = genParams->getFramesPerPeriod() * 50 /*genParams.freq*/ / (genParams->getValsPerPacket());
     const double actualRate = 1000.0 * frameCounter / elapsed;
     const double delayAdd = 1000.0 / (double)desiredRate - 1000.0 / actualRate;
@@ -213,7 +217,17 @@ SVPacket CGenerator::generatePacket(int& counter) {
         const unsigned int k_max = 50;
         const double PI = 3.1415926535897932334;
 
-        double pt_count = 50 * (genParamsLocal.getFramesPerPeriod()) / genParamsLocal.freq;
+        // Защита: f <= 0 физически не существует (T = 1/f); раньше было деление на ноль.
+        // Валидация UI блокирует такой запуск, здесь последний рубеж (SCPI/ini)
+        const double freq = genParamsLocal.freq > 0 ? genParamsLocal.freq : 50.0;
+
+        // Защита: отсутствующий/битый _shape.sgl раньше ронял поток генерации
+        // (.at() без проверки размера): вместо падения - откат к синусоиде
+        if (genParamsLocal.shape == SGL_SHAPE_DEFINED &&
+                (genParamsLocal.Ak.size() < 2 || genParamsLocal.phik.size() < 2))
+            genParamsLocal.shape = SGL_SHAPE_SIN;
+
+        double pt_count = 50 * (genParamsLocal.getFramesPerPeriod()) / freq;
         double val_Ua;
         double val_Ub;
         double val_Uc;
@@ -221,7 +235,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
         if (genParamsLocal.shape == SGL_SHAPE_SIN) {
             // Оптимизация (DRY): раньше sin() вызывался 4 раза с ОДНИМ И ТЕМ ЖЕ аргументом
             // (фаза Ua_G использовалась для всех фаз). Вычисляем один раз - результат бит-в-бит тот же.
-            double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
+            double a1 = 2*PI*freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
             double alpha = a1;
             double beta = genParamsLocal.Ua_G*a2;
@@ -266,7 +280,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
             double UcommonC = 0.0;
             double UcommonN = 0.0;
 
-            double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
+            double a1 = 2*PI*freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
 
             {
@@ -280,7 +294,8 @@ SVPacket CGenerator::generatePacket(int& counter) {
                 UcommonN += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta + genParamsLocal.Un_G*a2);
             }
 
-            for (int k = 2; k < k_max + 1; k++) {
+            const int kLast = (int)qMin<size_t>(k_max, qMin(genParamsLocal.Ak.size(), genParamsLocal.phik.size())) - 1;
+            for (int k = 2; k <= kLast; k++) { // границы строго по размеру файла: .at(k) не бросит
                 double alpha = k*a1;
                 double beta = genParamsLocal.phik.at(k)*a2;
 
@@ -310,7 +325,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
         //= genParams.Ia_A * 1000 * qSin(genParams.Ia_G + (counter  - (int)(counter / pt_count) * pt_count) * (2 * 3.14) / pt_count);
         if (genParamsLocal.shape == SGL_SHAPE_SIN) {
             // Оптимизация (DRY): как и для напряжений, один sin() вместо четырёх одинаковых
-            double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
+            double a1 = 2*PI*freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
             double alpha = a1;
             double beta = genParamsLocal.Ia_G*a2;
@@ -355,7 +370,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
             double IcommonC = 0.0;
             double IcommonN = 0.0;
 
-            double a1 = 2*PI*genParamsLocal.freq/(genParamsLocal.getFramesPerPeriod()*50.0);
+            double a1 = 2*PI*freq/(genParamsLocal.getFramesPerPeriod()*50.0);
             double a2 = PI/180.0;
 
             {
@@ -369,7 +384,8 @@ SVPacket CGenerator::generatePacket(int& counter) {
                 IcommonN += genParamsLocal.Ak.at(k)*sin(alpha*counterForGeneration + beta + genParamsLocal.In_G*a2);
             }
 
-            for (int k = 2; k < k_max + 1; k++) {
+            const int kLast = (int)qMin<size_t>(k_max, qMin(genParamsLocal.Ak.size(), genParamsLocal.phik.size())) - 1;
+            for (int k = 2; k <= kLast; k++) { // границы строго по размеру файла: .at(k) не бросит
                 double alpha = k*a1;
                 double beta = genParamsLocal.phik.at(k)*a2;
 
