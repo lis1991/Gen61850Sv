@@ -119,6 +119,8 @@ jobs:
           /p:QtDir="${{ env.Qt5_Dir }}" `
           "/p:QtMsBuild=${{ env.QTMSBUILD_DIR }}" `
           /p:DefineConstants="_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS" `
+          /p:RunCodeAnalysis=true `
+          /p:EnableCppCoreCheck=true `
           /m
 
     - name: Resolve tag name
