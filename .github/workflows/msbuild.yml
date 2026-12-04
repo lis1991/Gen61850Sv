@@ -30,6 +30,19 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    # Этап 4 из ANALYSIS.md (GSL): заголовки подключены из репозитория
+    # (third_party/gsl/include), пути прописаны в GenSV.vcxproj и GenSV.pro -
+    # правки workflow для этого НЕ требуются.
+    #
+    # Этап 3 из ANALYSIS.md (опционально, выключен): статический анализ
+    # C++ Core Guidelines. Чтобы включить, добавьте в команду msbuild ниже:
+    #   /p:RunCodeAnalysis=true /p:EnableCppCoreCheck=true
+    # Замечания пойдут в лог сборки; сборку они не ломают.
+    #
+    # Этап 2 из ANALYSIS.md (опционально, выключен): AddressSanitizer
+    # (/p:AddressSanitizer=True) требует ОТДЕЛЬНОЙ Debug-сборки,
+    # причём qwt тоже нужно собрать в Debug.
+
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v2
       with:
