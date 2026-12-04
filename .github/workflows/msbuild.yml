@@ -1,12 +1,12 @@
 name: Build and Release Gen61850Sv
 
 on:
-  push:
-    branches: [ "master" ]
-    tags:
-      - 'v*'
-  pull_request:
-    branches: [ "master" ]
+  #push:
+    #branches: [ "master" ]
+    #tags:
+      #- 'v*'
+  #pull_request:
+    #branches: [ "master" ]
   workflow_dispatch:
     inputs:
       tag_name:
@@ -36,11 +36,11 @@ jobs:
     #
     # Этап 3 из ANALYSIS.md (опционально, выключен): статический анализ
     # C++ Core Guidelines. Чтобы включить, добавьте в команду msbuild ниже:
-    #   /p:RunCodeAnalysis=true /p:EnableCppCoreCheck=true
+    #  /p:RunCodeAnalysis=true /p:EnableCppCoreCheck=true
     # Замечания пойдут в лог сборки; сборку они не ломают.
     #
     # Этап 2 из ANALYSIS.md (опционально, выключен): AddressSanitizer
-    # (/p:AddressSanitizer=True) требует ОТДЕЛЬНОЙ Debug-сборки,
+    #  (/p:AddressSanitizer=True) требует ОТДЕЛЬНОЙ Debug-сборки,
     # причём qwt тоже нужно собрать в Debug.
 
     - name: Setup MSBuild
@@ -92,6 +92,8 @@ jobs:
           /p:QtInstall="${{ env.Qt5_Dir }}" `
           /p:QtDir="${{ env.Qt5_Dir }}" `
           "/p:QtMsBuild=${{ env.QTMSBUILD_DIR }}" `
+          /p:RunCodeAnalysis=true `
+          /p:EnableCppCoreCheck=true `
           /m
 
     - name: Verify qwt.lib exists
