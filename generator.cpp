@@ -62,8 +62,14 @@ void CGenerator::run() {
         return;
     }
 
-    // 3. НОВЫЙ СПОСОБ: Ищем соответствие по GUID, а не по IP-адресу
-    QString targetGuid = ifs.at(ifsID).name(); // В Windows это GUID, например "{12345678-...}"
+    // 3. GUID адаптера по MAC через GetAdaptersAddresses (helpers).
+    // ВАЖНО: QNetworkInterface::name() на Windows 10/11 для Wi-Fi возвращает
+    // имя вида "wireless_32768", а НЕ GUID - старое сравнение с именем
+    // "\Device\NPF_{GUID}" у Npcap никогда не совпадало, и генератор не
+    // запускался на Wi-Fi. AdapterName из GetAdaptersAddresses - всегда GUID.
+    QString targetGuid = adapterGuidByMac(mac);
+    if (targetGuid.isEmpty())
+        targetGuid = ifs.at(ifsID).name(); // запасной вариант: как раньше (не Windows и т.п.)
     pcap_if_t *d = alldevs;
     bool foundInterface = false;
 

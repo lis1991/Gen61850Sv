@@ -5,6 +5,14 @@
 #include "pcap.h"
 #undef min
 
+#ifdef WIN32
+// GUID адаптера по MAC: GetAdaptersAddresses. winsock2.h уже подключён через pcap.h
+#include <iphlpapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "Iphlpapi.lib")
+#endif
+#endif
+
 #include <QComboBox>
 #include <QNetworkInterface>
 #include <QPainter>
@@ -134,6 +142,46 @@ void selectComboMac(QComboBox* combo, const QString& mac) {
             break;
         }
     }
+}
+
+QString adapterGuidByMac(const QString& mac) {
+    // Нормализация: "44:A3:BB:EC:0C:57" -> "44A3BBEC0C57" (без разделителей, верхний регистр)
+    const QString want = mac.toUpper().remove(QLatin1Char(':'));
+    if (want.isEmpty())
+        return QString();
+
+#ifdef WIN32
+    // GetAdaptersAddresses может вернуть ERROR_BUFFER_OVERFLOW и требуемый размер в bufLen
+    ULONG bufLen = 15 * 1024;
+    QByteArray buf;
+    ULONG ret = ERROR_BUFFER_OVERFLOW;
+    while (ret == ERROR_BUFFER_OVERFLOW) {
+        buf.resize(bufLen);
+        ret = GetAdaptersAddresses(AF_UNSPEC, 0 /*все адаптеры*/, NULL,
+                                   reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buf.data()), &bufLen);
+    }
+    if (ret != NO_ERROR)
+        return QString();
+
+    for (const IP_ADAPTER_ADDRESSES* ad = reinterpret_cast<const IP_ADAPTER_ADDRESSES*>(buf.constData());
+         ad != NULL; ad = ad->Next) {
+        // Интересуют физические адаптеры: MAC длиной 6 байт (туннели/loopback пропускаем)
+        if (ad->PhysicalAddressLength != 6)
+            continue;
+
+        QString adMac;
+        for (UINT i = 0; i < ad->PhysicalAddressLength; ++i)
+            adMac += QString("%1").arg(ad->PhysicalAddress[i], 2, 16, QChar('0')).toUpper();
+
+        if (adMac == want)
+            return QString::fromLatin1(ad->AdapterName); // GUID вида "{4A67AE8E-...}"
+    }
+    return QString();
+#else
+    // Не Windows: имена pcap ("eth0") совпадают с именами Qt - GUID не нужен,
+    // вызывающий код откатится к сравнению по имени
+    return QString();
+#endif
 }
 
 QIcon sineIcon(int size) {

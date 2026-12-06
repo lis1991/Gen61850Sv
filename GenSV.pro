@@ -19,6 +19,10 @@ win32: INCLUDEPATH += WinPCap/Include \
     qwt/src
 linux: INCLUDEPATH += qwt/src
 
+# GetAdaptersAddresses (helpers.cpp: adapterGuidByMac - GUID адаптера по MAC,
+# на Win10/11 имя от Qt для Wi-Fi не GUID)
+win32: LIBS += -lIphlpapi
+
 # GSL (Guidelines Support Library): заголовки лежат в репозитории (third_party),
 # этап 4 из ANALYSIS.md - gsl::span/not_null/finally
 INCLUDEPATH += third_party/gsl/include

@@ -26,6 +26,14 @@ void fillInterfaceCombo(QComboBox* combo,
 QString comboMac(const QComboBox* combo, const int index = -1);
 void selectComboMac(QComboBox* combo, const QString& mac);
 
+// GUID адаптера Windows ("{...}") по MAC-адресу (GetAdaptersAddresses).
+// На Windows 10/11 QNetworkInterface::name() для Wi-Fi возвращает имя вида
+// "wireless_32768", а не GUID - сравнение с именем \Device\NPF_{GUID} у Npcap
+// никогда не совпадало, и генератор/регистратор не запускались на Wi-Fi.
+// Пустая строка = MAC не найден или API не отработал (в этом случае вызывающий
+// код откатывается к старой логике с именем от Qt).
+QString adapterGuidByMac(const QString& mac);
+
 // Иконка вкладки канала - синусоида, рисуется в рантайме (замена Resources/movies.ico)
 QIcon sineIcon(int size = 24);
 
