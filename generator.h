@@ -31,4 +31,11 @@ private:
     unsigned int counterForGeneration;
 signals:
     void setGeneratorIsRunning(bool);
+    // Ошибка инициализации/передачи: текст для пользователя (диалог + статусная строка в канале).
+    // Раньше все ошибки шли только в qDebug() - в GUI-приложении они невидимы,
+    // и нажатие «Запустить» выглядело как «ничего не произошло»
+    void generatorError(QString message);
+    // Периодический статус (раз в период сети): сколько кадров отправлено.
+    // Даёт видимое подтверждение работы генератора
+    void generatorStatus(quint64 framesSent);
 };

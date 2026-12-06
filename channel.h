@@ -2,6 +2,7 @@
 #define CHANNEL_H
 
 #include <QWidget>
+#include <QLabel>
 #include <atomic>
 #include "settings.h"
 #include "PlotCurve.h"
@@ -46,6 +47,15 @@ private slots:
     void onShapeChanged();
     void onParamsChanged();
     void onApplyClick();
+    // Обратная связь от потоков генерации/захвата: ошибки и статусы для пользователя.
+    // Раньше результат нажатия «Запустить» был невидим (ошибки шли только в qDebug),
+    // а состояние «Запуск…» между кликом и открытием адаптера не отображалось вовсе
+    void onGeneratorError(QString message);
+    void onGeneratorStatus(quint64 framesSent);
+    void onGeneratorFinished(); // штатный останов или ошибка инициализации: чистим указатель и кнопку
+    void onCaptureError(QString message);
+    void onCaptureStatus(quint64 framesTotal, quint64 framesMatched);
+    void onCaptureFinished();
 
 signals:
     void configChanged(); // канал изменил свою конфигурацию (Применить/SCPI) — оболочка сохраняет ini
@@ -64,6 +74,11 @@ private:
 
     std::atomic<bool> stopGenThread;
     std::atomic<bool> stopCaptureThread;
+
+    QLabel* genStatusLabel;   // статусная строка генератора рядом с кнопкой
+    QLabel* capStatusLabel;   // статусная строка регистратора рядом с кнопкой
+    bool genStarting;         // поток создан, но ещё не подтвердил запуск (состояние «Запуск…»)
+    bool capStarting;
 
     QString m_macFront, m_frontName, m_macRear, m_rearName;
 

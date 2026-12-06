@@ -32,6 +32,12 @@ private:
     vector<SVDecoded> dataMeasured;
 signals:
     void setCaptureIsRunning(bool);
+    // Ошибка инициализации/захвата: текст для пользователя (диалог + статусная строка).
+    // Раньше ошибки шли только в qDebug() - окно регистратора выглядело «мёртвым»
+    void captureError(QString message);
+    // Периодический статус (раз в секунду): всего кадров и кадров нужного потока.
+    // Позволяет отличить «захват идёт, но поток не найден» от «захват не запущен»
+    void captureStatus(quint64 framesTotal, quint64 framesMatched);
     // BlockingQueuedConnection: поток захвата блокируется, пока GUI не обработает данные.
     // Раньше передача шла через bool* ready и активное ожидание (гонка данных).
     void displayData(vector<SVDecoded>* data);
