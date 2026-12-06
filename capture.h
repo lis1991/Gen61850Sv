@@ -32,6 +32,7 @@ private:
     vector<SVDecoded> dataMeasured;
 signals:
     void setCaptureIsRunning(bool);
+    void captureError(QString); // человекочитаемая причина неудачи запуска (для GUI вместо qDebug)
     // BlockingQueuedConnection: поток захвата блокируется, пока GUI не обработает данные.
     // Раньше передача шла через bool* ready и активное ожидание (гонка данных).
     void displayData(vector<SVDecoded>* data);

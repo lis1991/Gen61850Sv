@@ -166,6 +166,16 @@
                 </property>
                </widget>
               </item>
+              <item row="1" column="0">
+               <widget class="QLabel" name="lblGenStatus">
+                <property name="text">
+                 <string>Остановлен</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignCenter</set>
+                </property>
+               </widget>
+              </item>
              </layout>
             </widget>
            </item>
@@ -1060,17 +1070,28 @@ min-width: 100px;
           </attribute>
           <layout class="QGridLayout" name="gridLayout_8" rowstretch="0,0,1">
            <item row="1" column="0">
-            <widget class="QPushButton" name="captureStartStop">
-             <property name="text">
-              <string>Старт</string>
-             </property>
-             <property name="iconSize">
-              <size>
-               <width>32</width>
-               <height>32</height>
-              </size>
-             </property>
-            </widget>
+            <layout class="QHBoxLayout" name="layoutCaptureStatus">
+             <item>
+              <widget class="QPushButton" name="captureStartStop">
+               <property name="text">
+                <string>Старт</string>
+               </property>
+               <property name="iconSize">
+                <size>
+                 <width>32</width>
+                 <height>32</height>
+                </size>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblCaptureStatus">
+               <property name="text">
+                <string>Остановлен</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </item>
            <item row="1" column="1">
             <spacer name="horizontalSpacer_3">

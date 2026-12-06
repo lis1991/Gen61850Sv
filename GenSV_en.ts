@@ -2,6 +2,87 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
 <context>
+    <name>CChannel</name>
+    <message>
+        <source>Запустить</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Остановить</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <source>ГЕНЕРАЦИЯ ИДЁТ</source>
+        <translation>GENERATING</translation>
+    </message>
+    <message>
+        <source>ИДЁТ ЗАПИСЬ</source>
+        <translation>RECORDING</translation>
+    </message>
+    <message>
+        <source>Остановлен</source>
+        <translation>Stopped</translation>
+    </message>
+    <message>
+        <source>Ошибка</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <source>Ошибка генератора</source>
+        <translation>Generator error</translation>
+    </message>
+    <message>
+        <source>Ошибка регистрации</source>
+        <translation>Capture error</translation>
+    </message>
+    <message>
+        <source>Некорректные параметры</source>
+        <translation>Invalid parameters</translation>
+    </message>
+</context>
+<context>
+    <name>CGenerator</name>
+    <message>
+        <source>Не удалось получить список сетевых адаптеров (проверьте установку Npcap): %1</source>
+        <translation>Failed to get the list of network adapters (check Npcap installation): %1</translation>
+    </message>
+    <message>
+        <source>Сетевой интерфейс с MAC-адресом %1 не найден в системе</source>
+        <translation>Network interface with MAC address %1 not found in the system</translation>
+    </message>
+    <message>
+        <source>Адаптер Npcap для интерфейса %1 не найден (переустановите Npcap)</source>
+        <translation>Npcap adapter for interface %1 not found (reinstall Npcap)</translation>
+    </message>
+    <message>
+        <source>Не удалось открыть адаптер: %1</source>
+        <translation>Failed to open the adapter: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CCapture</name>
+    <message>
+        <source>Не удалось получить список сетевых адаптеров (проверьте установку Npcap): %1</source>
+        <translation>Failed to get the list of network adapters (check Npcap installation): %1</translation>
+    </message>
+    <message>
+        <source>Сетевой интерфейс с MAC-адресом %1 не найден в системе</source>
+        <translation>Network interface with MAC address %1 not found in the system</translation>
+    </message>
+    <message>
+        <source>Адаптер Npcap для интерфейса %1 не найден (переустановите Npcap)</source>
+        <translation>Npcap adapter for interface %1 not found (reinstall Npcap)</translation>
+    </message>
+    <message>
+        <source>Не удалось открыть адаптер: %1</source>
+        <translation>Failed to open the adapter: %1</translation>
+    </message>
+    <message>
+        <source>Ошибка чтения потока, запись остановлена: %1</source>
+        <translation>Stream read error, capture stopped: %1</translation>
+    </message>
+</context>
+<context>
     <name>CPlotCurve</name>
     <message>
         <location filename="PlotCurve.cpp" line="140"/>

@@ -14,6 +14,7 @@ CGenerator::CGenerator(QObject* parent, gsl::not_null<std::atomic<bool>*> stop, 
     : m_Stop(stop), genParams(params), header(params->dstMac, params->srcMac) {
     //m_sync = sync;
     QObject::connect(this, SIGNAL(setGeneratorIsRunning(bool)), parent, SLOT(setGeneratorIsRunning(bool)));
+    QObject::connect(this, SIGNAL(genError(QString)), parent, SLOT(onGenError(QString)));
     //QObject::connect( this, SIGNAL( setGeneratorStartTime() ), parent, SLOT( setGeneratorStartTime() ) );
 }
 
@@ -30,6 +31,8 @@ void CGenerator::run() {
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
         qDebug() << "Ошибка pcap_findalldevs: " << errbuf;
+        emit genError(tr("Не удалось получить список сетевых адаптеров (проверьте установку Npcap): %1")
+                      .arg(QString::fromLocal8Bit(errbuf)));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -54,6 +57,7 @@ void CGenerator::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка: Сетевой интерфейс с MAC-адресом" << mac << "не найден в системе!";
+        emit genError(tr("Сетевой интерфейс с MAC-адресом %1 не найден в системе").arg(mac));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -75,6 +79,7 @@ void CGenerator::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
+        emit genError(tr("Адаптер Npcap для интерфейса %1 не найден (переустановите Npcap)").arg(targetGuid));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -84,6 +89,7 @@ void CGenerator::run() {
     pcap_t* fp = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!fp) {
         qDebug() << "Ошибка pcap_open_live: " << errbuf;
+        emit genError(tr("Не удалось открыть адаптер: %1").arg(QString::fromLocal8Bit(errbuf)));
         emit setGeneratorIsRunning(false);
         return;
     }

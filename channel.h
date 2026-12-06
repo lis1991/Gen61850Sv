@@ -40,6 +40,8 @@ public slots:
 private slots:
     void setGeneratorIsRunning(bool isRunning);
     void setCaptureIsRunning(bool isRunning);
+    void onGenError(QString msg);        // ошибка потока генерации (вместо молчаливого qDebug)
+    void onCaptureError(QString msg);    // ошибка потока регистрации
     void onGenStartStopClick();
     void onCaptureStartStopClick();
     void displayData(vector<SVDecoded>* data);

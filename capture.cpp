@@ -9,6 +9,7 @@ const int MAX_DATA = 256;
 CCapture::CCapture(QObject* parent, gsl::not_null<std::atomic<bool>*> stop)
     : stopThread(stop) {
     QObject::connect(this, SIGNAL(setCaptureIsRunning(bool)), parent, SLOT(setCaptureIsRunning(bool)));
+    QObject::connect(this, SIGNAL(captureError(QString)), parent, SLOT(onCaptureError(QString)));
     // Аргументы сигнала уходят в очередь между потоками: типы обязаны быть зарегистрированы.
     // В старом коде регистрация отсутствовала - соединение могло молча не сработать.
     qRegisterMetaType<vector<SVDecoded>*>("vector<SVDecoded>*");
@@ -393,6 +394,9 @@ void CCapture::run() {
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
         qDebug() << "Ошибка pcap_findalldevs (capture): " << errbuf;
+        emit captureError(tr("Не удалось получить список сетевых адаптеров (проверьте установку Npcap): %1")
+                          .arg(QString::fromLocal8Bit(errbuf)));
+        emit setCaptureIsRunning(false);
         return;
     }
 
@@ -408,6 +412,8 @@ void CCapture::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка capture: Сетевой интерфейс с MAC-адресом" << captureMac << "не найден в системе!";
+        emit captureError(tr("Сетевой интерфейс с MAC-адресом %1 не найден в системе").arg(captureMac));
+        emit setCaptureIsRunning(false);
         return;
     }
 
@@ -428,6 +434,8 @@ void CCapture::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка capture: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
+        emit captureError(tr("Адаптер Npcap для интерфейса %1 не найден (переустановите Npcap)").arg(targetGuid));
+        emit setCaptureIsRunning(false);
         return;
     }
 
@@ -436,6 +444,8 @@ void CCapture::run() {
     pcapHandle = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!pcapHandle) {
         qDebug() << "Ошибка capture pcap_open_live: " << errbuf;
+        emit captureError(tr("Не удалось открыть адаптер: %1").arg(QString::fromLocal8Bit(errbuf)));
+        emit setCaptureIsRunning(false);
         return;
     }
 
@@ -503,6 +513,9 @@ void CCapture::run() {
             dataMeasured.clear();
             emit displayData(&dataMeasured);
         } else if (res < 0) {
+                qDebug() << "Ошибка capture pcap_next_ex: " << pcap_geterr(pcapHandle);
+                emit captureError(tr("Ошибка чтения потока, запись остановлена: %1")
+                                  .arg(QString::fromLocal8Bit(pcap_geterr(pcapHandle))));
                 stopThread->store(true);
         }
     }

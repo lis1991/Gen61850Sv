@@ -230,6 +230,18 @@ void CChannel::setGeneratorIsRunning(bool isRunning) {
 
     QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
     ui->genStartStop->setIcon(img);
+
+    // Явная индикация состояния: цветная метка под кнопкой (пункт 1 из замечаний -
+    // «нет чёткого понимания, что генератор запустился»)
+    if (isRunning) {
+        ui->lblGenStatus->setText(tr("ГЕНЕРАЦИЯ ИДЁТ"));
+        ui->lblGenStatus->setStyleSheet(
+            "QLabel { color: white; background-color: #2E8B57; padding: 4px; font-weight: bold; }");
+    } else {
+        ui->lblGenStatus->setText(tr("Остановлен"));
+        ui->lblGenStatus->setStyleSheet(
+            "QLabel { color: black; background-color: #D3D3D3; padding: 4px; }");
+    }
 }
 
 void CChannel::setCaptureIsRunning(bool isRunning) {
@@ -239,6 +251,33 @@ void CChannel::setCaptureIsRunning(bool isRunning) {
 
     QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
     ui->captureStartStop->setIcon(img);
+
+    // Та же индикация для Регистратора (окна осциллографа)
+    if (isRunning) {
+        ui->lblCaptureStatus->setText(tr("ИДЁТ ЗАПИСЬ"));
+        ui->lblCaptureStatus->setStyleSheet(
+            "QLabel { color: white; background-color: #2E8B57; padding: 4px; font-weight: bold; }");
+    } else {
+        ui->lblCaptureStatus->setText(tr("Остановлен"));
+        ui->lblCaptureStatus->setStyleSheet(
+            "QLabel { color: black; background-color: #D3D3D3; padding: 4px; }");
+    }
+}
+
+void CChannel::onGenError(QString msg) {
+    // Ошибка потока генерации: красная метка + окно с причиной.
+    // Раньше причина уходила только в qDebug() - в GUI-приложении её не видно
+    ui->lblGenStatus->setText(tr("Ошибка"));
+    ui->lblGenStatus->setStyleSheet(
+        "QLabel { color: white; background-color: #B22222; padding: 4px; font-weight: bold; }");
+    QMessageBox::warning(this, tr("Ошибка генератора"), msg);
+}
+
+void CChannel::onCaptureError(QString msg) {
+    ui->lblCaptureStatus->setText(tr("Ошибка"));
+    ui->lblCaptureStatus->setStyleSheet(
+        "QLabel { color: white; background-color: #B22222; padding: 4px; font-weight: bold; }");
+    QMessageBox::warning(this, tr("Ошибка регистрации"), msg);
 }
 
 void CChannel::stopGenerator() {
@@ -254,6 +293,9 @@ void CChannel::stopGenerator() {
         delete genThread;
         genThread = NULL;
         ui->genStartStop->setEnabled(true);
+        // Гарантия итогового состояния: поток мог не успеть отослать false
+        // (например, останов во время инициализации адаптера)
+        setGeneratorIsRunning(false);
     }
 }
 
@@ -267,6 +309,8 @@ void CChannel::stopCapture() {
         delete captureThread;
         captureThread = NULL;
         ui->captureStartStop->setEnabled(true);
+        // Гарантия итогового состояния - см. stopGenerator
+        setCaptureIsRunning(false);
     }
 }
 
@@ -293,6 +337,12 @@ void CChannel::onGenStartStopClick() {
         stopGenThread = false;
         genThread = new CGenerator(this, &stopGenThread, genParams);
         genThread->start();
+
+        // Мгновенная обратная связь: кнопка и метка переключаются сразу,
+        // не дожидаясь открытия адаптера в потоке. Если запуск не удастся,
+        // поток отошлёт setGeneratorIsRunning(false) + genError(...) - и
+        // состояние вернётся, а причина покажется пользователю
+        setGeneratorIsRunning(true);
     }
 }
 
@@ -307,6 +357,9 @@ void CChannel::onCaptureStartStopClick() {
         captureThread = new CCapture(this, &stopCaptureThread);
         captureThread->init(m_config.captureStreamId, m_config.captureMac);
         captureThread->start(QThread::HighPriority);
+
+        // Мгновенная обратная связь - см. onGenStartStopClick
+        setCaptureIsRunning(true);
     }
 }
 

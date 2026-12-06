@@ -31,4 +31,5 @@ private:
     unsigned int counterForGeneration;
 signals:
     void setGeneratorIsRunning(bool);
+    void genError(QString); // человекочитаемая причина неудачи запуска (для GUI вместо qDebug)
 };
