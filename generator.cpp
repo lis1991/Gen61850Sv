@@ -30,6 +30,7 @@ void CGenerator::run() {
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
         qDebug() << "Ошибка pcap_findalldevs: " << errbuf;
+        emit generatorError(tr("Генератор: не удалось получить список адаптеров (Npcap): %1").arg(errbuf));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -54,6 +55,7 @@ void CGenerator::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка: Сетевой интерфейс с MAC-адресом" << mac << "не найден в системе!";
+        emit generatorError(tr("Генератор: сетевой интерфейс с MAC-адресом %1 не найден - выберите интерфейс на вкладке «Поток»").arg(mac));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -75,6 +77,7 @@ void CGenerator::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
+        emit generatorError(tr("Генератор: адаптер Npcap для интерфейса %1 не найден - проверьте установку Npcap").arg(targetGuid));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -84,6 +87,8 @@ void CGenerator::run() {
     pcap_t* fp = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!fp) {
         qDebug() << "Ошибка pcap_open_live: " << errbuf;
+        emit generatorError(tr("Генератор: не удалось открыть адаптер %1: %2 (нужны права администратора?)")
+                                .arg(QString::fromLocal8Bit(d->name)).arg(errbuf));
         emit setGeneratorIsRunning(false);
         return;
     }
@@ -94,6 +99,7 @@ void CGenerator::run() {
     int cnt = 0; // SV counter
     counterForGeneration = 0;
     int total_transmitted = 0;
+    bool txErrorReported = false; // ошибку передачи сообщаем один раз: диалог на каждый кадр убил бы GUI
 
     QTime controlTimer;
     controlTimer.start();
@@ -114,12 +120,19 @@ void CGenerator::run() {
             controlFrameCounter++;
         } else {
             qDebug() << "Error transmitting! " << pcap_geterr(fp);
+            if (!txErrorReported) {
+                txErrorReported = true;
+                emit generatorError(tr("Генератор: ошибка передачи пакета - %1").arg(pcap_geterr(fp)));
+            }
         }
 
         if (cnt == 0) {
             qDebug() << "Frame counter" << controlFrameCounter << "in " << controlTimer.elapsed() << "total_transmitted = " << total_transmitted;
             controlFrameCounter = 0;
             controlTimer.start();
+            // Раз в период сети сообщаем GUI, сколько кадров отправлено:
+            // пользователь видит, что генерация реально идёт
+            emit generatorStatus(static_cast<quint64>(total_transmitted));
         }
 
         if (frameCounter >= FRAME_CNT_UPDATE_TIMER) {
@@ -182,18 +195,18 @@ SVPacket CGenerator::generatePacket(int& counter) {
     // Оптимизация: один размер известен заранее - избегаем реаллокаций при сборке пакета
     sequenceASDU_data.reserve(asdu_count * (80 + genParamsLocal.svId.size()));
     for (int i = 0; i < asdu_count; i++) {
-        //////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////
         // svID
         TLV svID(0x80, genParamsLocal.svId);
 
-        //////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////
         // smpCnt
         tmp.clear();
         tmp.push_back(static_cast<unsigned char>(counter >> 8));
         tmp.push_back(static_cast<unsigned char>(counter));
         TLV smpCnt(0x82, tmp);
 
-        //////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////
         //confRev - configuration version. Fixed = 1 for LE specification
         tmp.clear();
         char confRev_raw[4] = {0x00, 0x00, 0x00, 0x01};
@@ -201,7 +214,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
         memcpy(tmp.data(), &confRev_raw, 4);
         TLV confRev(0x83, tmp);
 
-        //////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////
         //smpSync - flag, identifying if there is external time sync
         tmp.clear();
         //if (counter == 1)
@@ -210,7 +223,7 @@ SVPacket CGenerator::generatePacket(int& counter) {
             //tmp.push_back( 0x00 );
         TLV smpSync(0x85, tmp);
 
-        //////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////
         // Sequence of data
         tmp.clear();
         tmp.reserve(8 * 8); // 8 значений по 8 байт
