@@ -2,6 +2,7 @@
 #include "SVPacket.h"
 #include <QTest>
 #include <QNetworkInterface>
+#include <QTime>
 #include "helpers.h"
 
 const int MAX_DATA = 256;
@@ -103,7 +104,7 @@ void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
         asdu_data.erase(asdu_data.begin(), asdu_data.begin() + smpCnt.getFullLength());
         /*
         CTLV confRev(asdu_data);
-        asdu_data.erase(asdu_data.begin(), asdu_data.begin() + confRev.getFullLength());
+        asdu_data.erase(asdu_data.begin(), asdu_data.begin() + smpCnt.getFullLength());
         */
         asdu_data.erase(asdu_data.begin(), asdu_data.begin() + 2 + asdu_data[1]);
 
@@ -115,7 +116,7 @@ void CCapture::decode_light(vector<unsigned char>& data, SVDecoded& res) {
         */
         /*
         CTLV smpSynch(asdu_data);
-        asdu_data.erase(asdu_data.begin(), asdu_data.begin() + smpSynch.getFullLength());
+        asdu_data.erase(asdu_data.begin(), asdu_data.begin() + 2 + asdu_data[1]);
         */
         asdu_data.erase(asdu_data.begin(), asdu_data.begin() + 2 + asdu_data[1]);
         // check for smpRate
@@ -289,7 +290,7 @@ void CCapture::decode(const vector<unsigned char>& raw_data, SVDecoded& res) {
 
         // check for smpRate
         /*
-        if ( asdu_data[ 0 ] == 0x86 ) {
+        if ( asdu_data[ 0 ] == 0x86) {
             //remove
         }
         */
@@ -393,6 +394,7 @@ void CCapture::run() {
     // 1. Безопасно получаем список устройств Npcap
     if (pcap_findalldevs(&alldevs, errbuf) == -1) {
         qDebug() << "Ошибка pcap_findalldevs (capture): " << errbuf;
+        emit captureError(tr("Регистратор: не удалось получить список адаптеров (Npcap): %1").arg(errbuf));
         return;
     }
 
@@ -408,6 +410,7 @@ void CCapture::run() {
     // КРИТИЧЕСКАЯ ПРОВЕРКА: если MAC-адрес не найден в системе
     if (ifsID >= ifs.count()) {
         qDebug() << "Ошибка capture: Сетевой интерфейс с MAC-адресом" << captureMac << "не найден в системе!";
+        emit captureError(tr("Регистратор: сетевой интерфейс с MAC-адресом %1 не найден - выберите интерфейс на вкладке «Регистратор»").arg(captureMac));
         return;
     }
 
@@ -428,6 +431,7 @@ void CCapture::run() {
     // 4. КРИТИЧЕСКАЯ ПРОВЕРКА: если Npcap адаптер не найден по GUID
     if (!foundInterface || !d) {
         qDebug() << "Ошибка capture: Не удалось найти Npcap адаптер для GUID:" << targetGuid;
+        emit captureError(tr("Регистратор: адаптер Npcap для интерфейса %1 не найден - проверьте установку Npcap").arg(targetGuid));
         return;
     }
 
@@ -436,6 +440,8 @@ void CCapture::run() {
     pcapHandle = pcap_open_live(d->name, 65536, 1, 1000, errbuf);
     if (!pcapHandle) {
         qDebug() << "Ошибка capture pcap_open_live: " << errbuf;
+        emit captureError(tr("Регистратор: не удалось открыть адаптер %1: %2 (нужны права администратора?)")
+                              .arg(QString::fromLocal8Bit(d->name)).arg(errbuf));
         return;
     }
 
@@ -464,6 +470,13 @@ void CCapture::run() {
 
     bool doAdd = false;
 
+    // Счётчики для статусной строки GUI: без них пустой график неотличим
+    // от незапущенного захвата (главная жалоба пользователей на регистратор)
+    quint64 totalFrames = 0;    // все кадры, прошедшие BPF-фильтр
+    quint64 matchedFrames = 0;  // кадры нужного потока (svID)
+    QTime statusTimer;
+    statusTimer.start();
+
     // Data logging
     //QFile f("_data.log");
     //f.open(QIODevice::WriteOnly);
@@ -474,6 +487,7 @@ void CCapture::run() {
         int res = pcap_next_ex(pcapHandle, &pkt_header, &pkt_data);
 
         if (res == 1) { //valid data
+            totalFrames++;
             vector<unsigned char> packet_data;
             packet_data.resize(pkt_header->caplen);
             memcpy(packet_data.data(),pkt_data,pkt_header->caplen);
@@ -483,6 +497,7 @@ void CCapture::run() {
 
             // Защита: svID может быть пуст, если пакет не разобрался (раньше - выход за границы)
             if (!d.svID.empty() && d.svID[0] == streamName) {
+                matchedFrames++;
                 if (!doAdd) {
                     if (!d.counter.empty() && d.counter[0] == 0)
                         doAdd = true;
@@ -503,7 +518,16 @@ void CCapture::run() {
             dataMeasured.clear();
             emit displayData(&dataMeasured);
         } else if (res < 0) {
-                stopThread->store(true);
+            qDebug() << "Ошибка capture pcap_next_ex: " << pcap_geterr(pcapHandle);
+            emit captureError(tr("Регистратор: ошибка захвата, запись остановлена - %1").arg(pcap_geterr(pcapHandle)));
+            stopThread->store(true);
+        }
+
+        // Раз в секунду обновляем статус в GUI: и при потоке данных, и при таймауте без данных.
+        // Пользователь видит: захват жив, сколько кадров принято и найден ли нужный поток
+        if (statusTimer.elapsed() >= 1000) {
+            emit captureStatus(totalFrames, matchedFrames);
+            statusTimer.start();
         }
     }
 
