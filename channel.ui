@@ -43,7 +43,7 @@
      <property name="widgetResizable">
       <bool>true</bool>
      </property>
-     <widget class="QWidget" name="scrollAreaWidgetContents">
+     <widget class="CScrollContents" name="scrollAreaWidgetContents">
       <property name="geometry">
        <rect>
         <x>0</x>
@@ -1165,7 +1165,7 @@ min-width: 100px;
   </layout>
  </widget>
  <layoutdefault spacing="6" margin="11" />
- <resources>
+ <customwidgets><customwidget><class>CScrollContents</class><extends>QWidget</extends><header>channel.h</header><container>1</container></customwidget></customwidgets><resources>
   <include location="GenSv.qrc" />
  </resources>
 </ui>

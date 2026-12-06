@@ -6,6 +6,19 @@
 #include <QGridLayout>
 #include <QMessageBox>
 
+// Ширину содержимого scroll area диктует вьюпорт, а не минимальные размеры
+// вкладок (см. комментарий к CScrollContents в channel.h).
+CScrollContents::CScrollContents(QWidget* parent) : QWidget(parent)
+{
+}
+
+QSize CScrollContents::minimumSizeHint() const
+{
+    QSize s = QWidget::minimumSizeHint();
+    s.setWidth(0);
+    return s;
+}
+
 CChannel::CChannel(const SChannelConfig& cfg,
                    const QString& macFront, const QString& frontName,
                    const QString& macRear,  const QString& rearName,
