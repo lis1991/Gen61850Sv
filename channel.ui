@@ -351,7 +351,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="label_21">
@@ -375,7 +375,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="label_20">
@@ -399,7 +399,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="2" column="2">
                       <widget class="QLabel" name="label_19">
@@ -423,7 +423,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="3" column="2">
                       <widget class="QLabel" name="label_18">
@@ -456,7 +456,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="label_22">
@@ -480,7 +480,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="label_23">
@@ -504,7 +504,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="2" column="2">
                       <widget class="QLabel" name="label_24">
@@ -528,7 +528,7 @@ min-width: 100px;
                          <verstretch>0</verstretch>
                         </sizepolicy>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="3" column="2">
                       <widget class="QLabel" name="label_25">
@@ -583,7 +583,7 @@ min-width: 100px;
                        <property name="text">
                         <string>0.0</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="label_42">
@@ -613,7 +613,7 @@ min-width: 100px;
                        <property name="text">
                         <string>120</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="label_41">
@@ -643,7 +643,7 @@ min-width: 100px;
                        <property name="text">
                         <string>-120</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="2" column="2">
                       <widget class="QLabel" name="label_40">
@@ -673,7 +673,7 @@ min-width: 100px;
                        <property name="text">
                         <string>0.0</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="3" column="2">
                       <widget class="QLabel" name="label_39">
@@ -712,7 +712,7 @@ min-width: 100px;
                        <property name="text">
                         <string>0.0</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="label_35">
@@ -742,7 +742,7 @@ min-width: 100px;
                        <property name="text">
                         <string>120</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="label_36">
@@ -772,7 +772,7 @@ min-width: 100px;
                        <property name="text">
                         <string>-120</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="2" column="2">
                       <widget class="QLabel" name="label_37">
@@ -802,7 +802,7 @@ min-width: 100px;
                        <property name="text">
                         <string>0.0</string>
                        </property>
-                      </widget>
+                      <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                      </item>
                      <item row="3" column="2">
                       <widget class="QLabel" name="label_38">
@@ -844,7 +844,7 @@ min-width: 100px;
                       <verstretch>0</verstretch>
                      </sizepolicy>
                     </property>
-                   </widget>
+                   <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
                   </item>
                   <item row="0" column="3">
                    <spacer name="horizontalSpacer_2">
@@ -937,7 +937,7 @@ min-width: 100px;
                   <verstretch>0</verstretch>
                  </sizepolicy>
                 </property>
-               </widget>
+               <property name="maximumSize"><size><width>170</width><height>16777215</height></size></property></widget>
               </item>
               <item row="1" column="1">
                <widget class="QLineEdit" name="genStreamId">
@@ -947,7 +947,7 @@ min-width: 100px;
                   <verstretch>0</verstretch>
                  </sizepolicy>
                 </property>
-               </widget>
+               <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
               </item>
               <item row="1" column="0">
                <widget class="QLabel" name="label_5">
@@ -1149,7 +1149,7 @@ min-width: 100px;
                </widget>
               </item>
               <item row="0" column="1">
-               <widget class="QLineEdit" name="captureStreamId" />
+               <widget class="QLineEdit" name="captureStreamId"><property name="maximumSize"><size><width>140</width><height>16777215</height></size></property></widget>
               </item>
              </layout>
             </widget>
