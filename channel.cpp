@@ -59,6 +59,25 @@ CChannel::CChannel(const SChannelConfig& cfg,
     captureThread = NULL;
     genParams = new SGenParams(cfg); // стартовые значения из конфига, ниже перезапишутся из UI
 
+    genStarting = false;
+    capStarting = false;
+
+    // Статусные строки рядом с кнопками запуска (создаются кодом, .ui не трогаем):
+    // результат нажатия «Запустить» теперь всегда виден - статус, счётчик кадров или ошибка
+    genStatusLabel = new QLabel(this);
+    genStatusLabel->setWordWrap(true);
+    qobject_cast<QGridLayout*>(ui->frame_2->layout())->addWidget(genStatusLabel, 1, 0);
+
+    capStatusLabel = new QLabel(this);
+    capStatusLabel->setWordWrap(true);
+    QGridLayout* capLay = ui->gridLayout_8;
+    QLayoutItem* capSpacer = capLay->itemAtPosition(1, 1); // спейсер уступает место статусу
+    if (capSpacer) {
+        capLay->removeItem(capSpacer);
+        delete capSpacer;
+    }
+    capLay->addWidget(capStatusLabel, 1, 1);
+
     fillInterfaceCombos();
     applyConfig(cfg);
 
@@ -222,6 +241,7 @@ void CChannel::onApplyClick() {
 }
 
 void CChannel::setGeneratorIsRunning(bool isRunning) {
+    genStarting = false; // поток подтвердил/опроверг запуск - состояние «Запуск…» завершено
     QString bnTxt = isRunning ? tr("Остановить") : tr("Запустить");
     ui->genStartStop->setText(bnTxt);
     ui->groupShape->setEnabled(!isRunning);
@@ -230,15 +250,24 @@ void CChannel::setGeneratorIsRunning(bool isRunning) {
 
     QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
     ui->genStartStop->setIcon(img);
+
+    // Текстовый статус дублирует состояние кнопки: пока не пошли счётчики кадров, видно «Идёт генерация…»
+    genStatusLabel->setText(isRunning ? tr("Идёт генерация…") : tr("Остановлен"));
+    genStatusLabel->setStyleSheet(isRunning ? "color: green; font-weight: bold;" : "");
 }
 
 void CChannel::setCaptureIsRunning(bool isRunning) {
+    capStarting = false; // поток подтвердил/опроверг запуск - состояние «Запуск…» завершено
     QString bnTxt = isRunning ? tr("Остановить") : tr("Запустить");
     ui->captureStartStop->setText(bnTxt);
     ui->groupCaptureParams->setEnabled(!isRunning);
 
     QIcon img(isRunning?":/GenSv/Resources/stop_button.gif":":/GenSv/Resources/start_button.gif");
     ui->captureStartStop->setIcon(img);
+
+    // Пока данные не пошли на график, видно, что захват запущен и ждёт поток
+    capStatusLabel->setText(isRunning ? tr("Идёт запись, ожидаются данные…") : tr("Остановлен"));
+    capStatusLabel->setStyleSheet(isRunning ? "color: green; font-weight: bold;" : "");
 }
 
 void CChannel::stopGenerator() {
@@ -248,11 +277,16 @@ void CChannel::stopGenerator() {
         // genThread, и внешний цикл разыменовал бы NULL (крэш)
         ui->genStartStop->setEnabled(false);
         // qWait обрабатывает события: если поток заблокирован в BlockingQueuedConnection
-        // (передача данных на график), слот всё равно выполнится и поток завершится
+        // (передача данных на график), слот всё равно выполнится и поток завершится.
+        // Внутри цикла сработает onGeneratorFinished() и сам обнулит genThread
         while(genThread != NULL && genThread->isRunning())
             QTest::qWait( 50 );
-        delete genThread;
-        genThread = NULL;
+        // Подстраховка: если finished() ещё в очереди событий - удаляем через deleteLater,
+        // чтобы не было двойного удаления, когда слот всё же выполнится
+        if (genThread != NULL) {
+            genThread->deleteLater();
+            genThread = NULL;
+        }
         ui->genStartStop->setEnabled(true);
     }
 }
@@ -264,8 +298,11 @@ void CChannel::stopCapture() {
         ui->captureStartStop->setEnabled(false);
         while(captureThread != NULL && captureThread->isRunning())
             QTest::qWait( 50 );
-        delete captureThread;
-        captureThread = NULL;
+        // Подстраховка: аналогично stopGenerator (deleteLater вместо delete)
+        if (captureThread != NULL) {
+            captureThread->deleteLater();
+            captureThread = NULL;
+        }
         ui->captureStartStop->setEnabled(true);
     }
 }
@@ -290,8 +327,21 @@ void CChannel::onGenStartStopClick() {
         *genParams = SGenParams(m_config);
         ui->bnApply->setEnabled(false);
 
+        // Немедленная обратная связь: до подтверждения от потока кнопка в состоянии «Запуск…».
+        // Раньше UI менялся только после успешного открытия адаптера Npcap, а при ошибке
+        // инициализации не менялся вообще (ошибки шли только в qDebug)
+        genStarting = true;
+        ui->genStartStop->setText(tr("Запуск…"));
+        ui->genStartStop->setEnabled(false);
+        genStatusLabel->setText(tr("Запуск: поиск сетевого интерфейса…"));
+        genStatusLabel->setStyleSheet("");
+
         stopGenThread = false;
         genThread = new CGenerator(this, &stopGenThread, genParams);
+        // Ошибки/статус/завершение потока - в GUI: успех, отказ и причина теперь различимы
+        QObject::connect(genThread, SIGNAL(generatorError(QString)), this, SLOT(onGeneratorError(QString)));
+        QObject::connect(genThread, SIGNAL(generatorStatus(quint64)), this, SLOT(onGeneratorStatus(quint64)));
+        QObject::connect(genThread, SIGNAL(finished()), this, SLOT(onGeneratorFinished()));
         genThread->start();
     }
 }
@@ -303,11 +353,75 @@ void CChannel::onCaptureStartStopClick() {
         uiToConfig();
         emit configChanged();
 
+        // Немедленная обратная связь: аналогично генератору
+        capStarting = true;
+        ui->captureStartStop->setText(tr("Запуск…"));
+        ui->captureStartStop->setEnabled(false);
+        capStatusLabel->setText(tr("Запуск: поиск сетевого интерфейса…"));
+        capStatusLabel->setStyleSheet("");
+
         stopCaptureThread = false;
         captureThread = new CCapture(this, &stopCaptureThread);
+        QObject::connect(captureThread, SIGNAL(captureError(QString)), this, SLOT(onCaptureError(QString)));
+        QObject::connect(captureThread, SIGNAL(captureStatus(quint64,quint64)), this, SLOT(onCaptureStatus(quint64,quint64)));
+        QObject::connect(captureThread, SIGNAL(finished()), this, SLOT(onCaptureFinished()));
         captureThread->init(m_config.captureStreamId, m_config.captureMac);
         captureThread->start(QThread::HighPriority);
     }
+}
+
+// Ошибка потока генерации: диалог + красный статус вместо невидимого qDebug
+void CChannel::onGeneratorError(QString message) {
+    genStatusLabel->setText(message);
+    genStatusLabel->setStyleSheet("color: red;");
+    QMessageBox::warning(this, tr("Генератор"), message);
+}
+
+// Периодический статус генератора: видимое подтверждение работы + счётчик кадров
+void CChannel::onGeneratorStatus(quint64 framesSent) {
+    genStatusLabel->setText(tr("Идёт генерация, отправлено кадров: %1").arg(framesSent));
+    genStatusLabel->setStyleSheet("color: green; font-weight: bold;");
+}
+
+// Поток генерации завершился (штатный останов ИЛИ ошибка инициализации):
+// чистим указатель и возвращаем кнопку. Раньше после неудачного запуска
+// genThread оставался не-NULL, и следующий клик уходил в тихую «очистку»
+void CChannel::onGeneratorFinished() {
+    genStarting = false;
+    if (genThread != NULL) {
+        genThread->deleteLater();
+        genThread = NULL;
+    }
+    ui->genStartStop->setEnabled(true);
+}
+
+// Ошибка потока захвата: диалог + красный статус вместо невидимого qDebug
+void CChannel::onCaptureError(QString message) {
+    capStatusLabel->setText(message);
+    capStatusLabel->setStyleSheet("color: red;");
+    QMessageBox::warning(this, tr("Регистратор"), message);
+}
+
+// Статус захвата: видно и «данные идут», и «захват жив, но нужный поток не найден»
+void CChannel::onCaptureStatus(quint64 framesTotal, quint64 framesMatched) {
+    if (framesMatched > 0) {
+        capStatusLabel->setText(tr("Идёт запись, кадров потока: %1").arg(framesMatched));
+        capStatusLabel->setStyleSheet("color: green; font-weight: bold;");
+    } else {
+        capStatusLabel->setText(tr("Идёт запись, принято кадров: %1. Поток «%2» не найден - проверьте ID потока и интерфейс")
+                                    .arg(framesTotal).arg(m_config.captureStreamId));
+        capStatusLabel->setStyleSheet("color: orange;");
+    }
+}
+
+// Поток захвата завершился: чистим указатель и возвращаем кнопку (аналогично onGeneratorFinished)
+void CChannel::onCaptureFinished() {
+    capStarting = false;
+    if (captureThread != NULL) {
+        captureThread->deleteLater();
+        captureThread = NULL;
+    }
+    ui->captureStartStop->setEnabled(true);
 }
 
 void CChannel::displayData(vector<SVDecoded>* data) {
